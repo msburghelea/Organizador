@@ -29,7 +29,7 @@
 
 ## Qué hace
 
-1. **Eliges una carpeta** y ves al momento lo que contiene: tipos de archivo, tamaños y fechas.
+1. **Eliges una carpeta** y ves al momento lo que contiene: tipos de archivo, tamaños y fechas. Puedes navegar como en el Explorador: doble clic para entrar en una carpeta o abrir un archivo, y la ruta de arriba para volver. Dentro de un proyecto de código la app no deja ordenar, para no romperlo.
 2. **Dices cómo la quieres ordenar**:
    - **Por tipo** (sin IA): imágenes, documentos, vídeos… Los accesos directos se separan en **Juegos** y **Aplicaciones** leyendo a dónde apuntan (Steam, Epic, Riot, Rockstar…), y las carpetas se clasifican mirando su contenido.
    - **Con Gemini**: lo escribes con tus palabras, por ejemplo *«separa lo de clase por asignatura, lo de trabajo aparte y los juegos por plataforma»*.

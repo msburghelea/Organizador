@@ -13,8 +13,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QFileInfo, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QIcon, QKeySequence, QShortcut
+from PySide6.QtCore import QFileInfo, Qt, QUrl, Signal
+from PySide6.QtGui import QBrush, QColor, QDesktopServices, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFileIconProvider,
     QFrame,
@@ -30,12 +30,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..core.folders import project_marker
 from ..core.scanner import scan
 from ..strategies.by_extension import SHORTCUT_EXTENSIONS, ExtensionStrategy
 from .format import human_size, plural
 from .theme import COLORS
 
 SORT_ROLE = Qt.UserRole + 10
+PATH_ROLE = Qt.UserRole + 11
+MAX_CRUMBS = 5
 COL_NAME, COL_TYPE, COL_SIZE, COL_DATE = range(4)
 
 AI_EXAMPLES = [
@@ -64,6 +67,7 @@ class Overview:
     root: Path
     entries: list[OverviewEntry] = field(default_factory=list)
     notices: list[str] = field(default_factory=list)
+    project: str | None = None  # project type if the folder itself is a code project
 
     @property
     def files(self) -> list[OverviewEntry]:
@@ -78,6 +82,14 @@ def read_overview(root: Path, rules: ExtensionStrategy, notices: list[str] | Non
     """Scan ``root`` and label every item (safe to call off the UI thread)."""
     scanned = scan(root, include_shortcuts=True)
     overview = Overview(root=root, notices=list(notices or []))
+    project_dir = next((f for f in (root, *root.parents) if project_marker(f, strong_only=True)), None)
+    if project_dir is not None:
+        overview.project = project_marker(project_dir, strong_only=True)
+        where = "Esta carpeta es" if project_dir == root else f"Esta carpeta está dentro de «{project_dir.name}», que es"
+        overview.notices.append(
+            f"{where} un proyecto de código ({overview.project}). Ordenarlo por dentro lo rompería, "
+            "así que aquí no se puede ordenar. Sube a la carpeta que lo contiene para moverlo entero."
+        )
     if scanned.truncated:
         overview.notices.append(
             f"La carpeta tiene muchísimos archivos: solo se muestran los primeros {len(scanned.files)}."
@@ -114,6 +126,7 @@ class FolderOverview(QWidget):
     configure_requested = Signal()
     refresh_requested = Signal()
     open_requested = Signal()
+    navigate_requested = Signal(object)  # Path: the user opened a folder
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -127,15 +140,21 @@ class FolderOverview(QWidget):
 
         # Header: folder name, path and summary
         header = QHBoxLayout()
+        self.up_button = QPushButton("↑")
+        self.up_button.setObjectName("UpButton")
+        self.up_button.setToolTip("Subir a la carpeta superior (Retroceso)")
+        self.up_button.setFixedSize(34, 34)
+        self.up_button.clicked.connect(self._go_up)
+        header.addWidget(self.up_button, 0, Qt.AlignTop)
+        header.addSpacing(6)
         titles = QVBoxLayout()
         titles.setSpacing(2)
         self.title = QLabel()
         self.title.setObjectName("Heading")
-        self.path = QLabel()
-        self.path.setObjectName("Muted")
-        self.path.setStyleSheet("font-family: 'Cascadia Mono', Consolas, monospace; font-size: 9pt;")
+        self.breadcrumb = QHBoxLayout()
+        self.breadcrumb.setSpacing(0)
         titles.addWidget(self.title)
-        titles.addWidget(self.path)
+        titles.addLayout(self.breadcrumb)
         header.addLayout(titles, 1)
         open_button = QPushButton("Abrir en el Explorador")
         open_button.clicked.connect(self.open_requested.emit)
@@ -176,6 +195,9 @@ class FolderOverview(QWidget):
         head.setSectionResizeMode(COL_NAME, QHeaderView.Stretch)
         for col in (COL_TYPE, COL_SIZE, COL_DATE):
             head.setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        self.table.itemDoubleClicked.connect(self._on_double_click)
+        up = QShortcut(QKeySequence(Qt.Key_Backspace), self)
+        up.activated.connect(self._go_up_unless_typing)
         card_layout.addWidget(self.table)
         layout.addWidget(card, 1)
 
@@ -255,14 +277,71 @@ class FolderOverview(QWidget):
             self.ai_status.setText("● Configurar Gemini")
             self.ai_status.setStyleSheet(f"color: {COLORS['amber']};")
 
+    project_locked = False
+
     def set_busy(self, busy: bool) -> None:
-        for widget in (self.auto_button, self.ai_button, self.examples_button):
-            widget.setEnabled(not busy)
+        self.examples_button.setEnabled(not busy)
+        for widget in (self.auto_button, self.ai_button):
+            widget.setEnabled(not busy and not self.project_locked)
+
+    # ----------------------------------------------------------- navigation
+    def _build_breadcrumb(self, root: Path) -> None:
+        while self.breadcrumb.count():
+            item = self.breadcrumb.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.hide()  # deleteLater() is not immediate: hide it now
+                widget.setParent(None)
+                widget.deleteLater()
+        chain = [root, *root.parents][::-1]  # drive first
+        if len(chain) > MAX_CRUMBS:
+            chain = [chain[0], None, *chain[-(MAX_CRUMBS - 1):]]
+        for index, folder in enumerate(chain):
+            if index:
+                sep = QLabel("›")
+                sep.setObjectName("Muted")
+                sep.setContentsMargins(4, 0, 4, 0)
+                self.breadcrumb.addWidget(sep)
+            if folder is None:
+                dots = QLabel("…")
+                dots.setObjectName("Muted")
+                self.breadcrumb.addWidget(dots)
+                continue
+            label = folder.name or str(folder).rstrip("\\/") or str(folder)
+            crumb = QPushButton(label)
+            crumb.setObjectName("Crumb")
+            crumb.setCursor(Qt.PointingHandCursor)
+            crumb.setToolTip(str(folder))
+            crumb.setEnabled(folder != root)
+            crumb.clicked.connect(lambda _=False, f=folder: self.navigate_requested.emit(f))
+            self.breadcrumb.addWidget(crumb)
+        self.breadcrumb.addStretch()
+
+    def _go_up(self) -> None:
+        root = getattr(self, "root", None)
+        if root is not None and root.parent != root:
+            self.navigate_requested.emit(root.parent)
+
+    def _go_up_unless_typing(self) -> None:
+        if not self.instructions.hasFocus():
+            self._go_up()
+
+    def _on_double_click(self, item: QTreeWidgetItem, _column: int) -> None:
+        data = item.data(COL_NAME, PATH_ROLE)
+        if not data:
+            return
+        path, is_dir = Path(data[0]), data[1]
+        if is_dir:
+            self.navigate_requested.emit(path)
+        else:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     # ----------------------------------------------------------------- data
     def set_loading(self, root: Path) -> None:
+        self.root = root
         self.title.setText(root.name or str(root))
-        self.path.setText(str(root))
+        self._build_breadcrumb(root)
+        self.up_button.setEnabled(root.parent != root)
         self.summary.setText("Leyendo la carpeta…")
         self.notice.hide()
         self.table.clear()
@@ -283,6 +362,8 @@ class FolderOverview(QWidget):
             head = f"<b>{plural(len(files), 'archivo')}</b> · <b>{plural(len(folders), 'carpeta')}</b> · {human_size(total_size)}"
             self.summary.setText(f"{head}<br><span style='color:{COLORS['muted']}'>{chips}</span>")
 
+        self.project_locked = bool(overview.project)
+        self.set_busy(False)
         if overview.notices:
             self.notice.setText("\n".join(f"ⓘ  {n}" for n in overview.notices))
             self.notice.show()
@@ -294,7 +375,8 @@ class FolderOverview(QWidget):
             item.setText(COL_NAME, f"{entry.path.name}/" if entry.is_dir else entry.path.name)
             item.setIcon(COL_NAME, self._icon_for(entry.path, entry.is_dir))
             item.setData(COL_NAME, SORT_ROLE, (not entry.is_dir, entry.path.name.lower()))
-            item.setToolTip(COL_NAME, str(entry.path))
+            item.setToolTip(COL_NAME, "Doble clic para entrar" if entry.is_dir else "Doble clic para abrir")
+            item.setData(COL_NAME, PATH_ROLE, (str(entry.path), entry.is_dir))
             item.setText(COL_TYPE, f"{entry.category} · {entry.detail}" if entry.detail else entry.category)
             item.setData(COL_TYPE, SORT_ROLE, (entry.category.lower(), entry.detail))
             item.setText(COL_SIZE, plural(entry.size, "elemento") if entry.is_dir else human_size(entry.size))

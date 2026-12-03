@@ -98,3 +98,30 @@ def test_overview_lists_the_folder_and_sends_instructions(app, make_files):
     panel.instructions.setPlainText("  por asignatura  ")
     panel.ai_button.click()
     assert sent == ["por asignatura"]
+
+
+def test_overview_navigation_and_project_lock(app, make_files):
+    from organizador.ui.overview import FolderOverview, read_overview
+
+    root = make_files("a.txt", "fotos/1.jpg", "api/package.json")
+    panel = FolderOverview()
+    opened = []
+    panel.navigate_requested.connect(opened.append)
+
+    panel.set_overview(read_overview(root, ExtensionStrategy()))
+    rows = {panel.table.topLevelItem(i).text(0): panel.table.topLevelItem(i) for i in range(3)}
+    panel.table.itemDoubleClicked.emit(rows["fotos/"], 0)  # double click a folder
+    panel.up_button.click()  # ↑
+    assert opened == [root / "fotos", root.parent]
+    assert panel.ai_button.isEnabled()
+
+    panel.set_overview(read_overview(root / "api", ExtensionStrategy()))  # inside a project
+    assert panel.project_locked and not panel.ai_button.isEnabled() and not panel.auto_button.isEnabled()
+    assert "proyecto de código" in panel.notice.text()
+
+    loose = make_files("index.html", "requirements.txt", root=root.parent / "escritorio-con-html")
+    assert not read_overview(loose, ExtensionStrategy()).project  # loose files do not lock a desktop
+
+    make_files("api/src/index.js", root=root)  # a folder *inside* a project is locked too
+    panel.set_overview(read_overview(root / "api" / "src", ExtensionStrategy()))
+    assert panel.project_locked and "dentro de «api»" in panel.notice.text()

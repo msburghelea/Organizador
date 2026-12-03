@@ -97,6 +97,13 @@ QFrame#Composer QLabel {{ background: transparent; }}
 QPlainTextEdit#ComposerText {{ background: {COLORS["bg"]}; font-size: 10.5pt; }}
 QPushButton#LinkButton {{ background: transparent; border: none; padding: 4px 6px; }}
 QPushButton#LinkButton:hover {{ text-decoration: underline; background: transparent; }}
+QPushButton#Crumb {{
+    background: transparent; border: none; border-radius: 4px; padding: 1px 4px;
+    color: {COLORS["muted"]}; font-family: {MONO_FONT}; font-size: 9pt;
+}}
+QPushButton#Crumb:hover {{ background: {COLORS["panel_alt"]}; color: {COLORS["text"]}; }}
+QPushButton#Crumb:disabled {{ background: transparent; color: {COLORS["text"]}; }}
+QPushButton#UpButton {{ font-size: 13pt; padding: 0; }}
 QLabel#Summary {{ background: transparent; color: {COLORS["text"]}; }}
 QFrame#Card {{
     background: {COLORS["bg"]};

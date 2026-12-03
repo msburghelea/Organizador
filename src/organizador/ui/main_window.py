@@ -137,6 +137,7 @@ class MainWindow(QMainWindow):
         self.overview.configure_requested.connect(self.configure_ai)
         self.overview.refresh_requested.connect(self.load_overview)
         self.overview.open_requested.connect(self.open_in_explorer)
+        self.overview.navigate_requested.connect(self.navigate)
         self.overview.set_recent(self.settings.recent_instructions)
         self.message_page = MessagePage()
         self.review = ReviewPanel()
@@ -258,6 +259,20 @@ class MainWindow(QMainWindow):
         else:
             self._restore_folder_button()
 
+    def navigate(self, folder: Path) -> None:
+        """Open another folder from the overview (double click, breadcrumb, up)."""
+        if self.tasks.busy or not folder.is_dir():
+            return
+        self.set_root(folder)
+        self._sync_folder_buttons()
+
+    def _sync_folder_buttons(self) -> None:
+        for key, button in self._quick_buttons.items():
+            if self.root == special_folder(key):
+                button.setChecked(True)
+                return
+        self._other_button.setChecked(True)
+
     def _restore_folder_button(self) -> None:
         for key, button in self._quick_buttons.items():
             if self.root and self.root == special_folder(key):
@@ -362,7 +377,7 @@ class MainWindow(QMainWindow):
         return plan
 
     def _can_analyze(self) -> bool:
-        if self.root is None or self.tasks.busy:
+        if self.root is None or self.tasks.busy or self.overview.project_locked:
             return False
         if not self.root.is_dir():
             QMessageBox.warning(self, "Organizador", f"La carpeta no existe:\n{self.root}")

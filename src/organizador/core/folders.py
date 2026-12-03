@@ -46,12 +46,21 @@ class FolderSummary:
     projects: int = 0  # projects found inside (each counted once, never opened)
 
 
-def project_marker(path: Path) -> str | None:
+# Files that also appear loose on desktops: they only count for subfolders.
+_WEAK_MARKERS = {"index.html", "requirements.txt"}
+
+
+def project_marker(path: Path, *, strong_only: bool = False) -> str | None:
+    """Project type of ``path`` ("Node.js", "web"...), or None if it is not a project.
+
+    ``strong_only`` ignores files like ``index.html`` that a messy desktop may
+    also have lying around: used to decide whether the open folder is a project.
+    """
     try:
         with os.scandir(path) as entries:
             for entry in entries:
                 name = entry.name.lower()
-                if name in _PROJECT_MARKERS:
+                if name in _PROJECT_MARKERS and not (strong_only and name in _WEAK_MARKERS):
                     return _PROJECT_MARKERS[name]
                 ext = os.path.splitext(name)[1]
                 if ext in _PROJECT_EXTENSIONS:
