@@ -1,8 +1,8 @@
-"""Command-line interface (useful for testing before the GUI exists).
+"""Command-line interface, for scripts or quick use from the terminal.
 
-    python -m organizador escritorio            # show the plan (changes nothing)
-    python -m organizador "D:\\Descargas" --aplicar
-    python -m organizador --deshacer
+    organizador-cli escritorio            # show the plan (changes nothing)
+    organizador-cli "D:\\Descargas" --aplicar
+    organizador-cli --deshacer
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ def print_plan(plan: Plan, c: _Color) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="organizador", description="Organiza una carpeta por tipo de archivo.")
+    parser = argparse.ArgumentParser(prog="organizador-cli", description="Organiza una carpeta por tipo de archivo.")
     parser.add_argument("carpeta", nargs="?", help="ruta, o: escritorio, descargas, documentos")
     parser.add_argument("--aplicar", action="store_true", help="aplica los cambios (sin esto solo se muestran)")
     parser.add_argument("--si", action="store_true", help="no pedir confirmación")
@@ -67,6 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--reglas", type=Path, help="archivo JSON con reglas propias")
     parser.add_argument("--dejar-otros", action="store_true", help="no mover archivos sin categoría")
     parser.add_argument("--subcarpetas", action="store_true", help="incluir archivos de subcarpetas")
+    parser.add_argument("--accesos", action="store_true", help="ordenar también los accesos directos (juegos y apps)")
     args = parser.parse_args(argv)
 
     if os.name == "nt":
@@ -88,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("indica una carpeta (o usa --deshacer)")
 
     root = _resolve_folder(args.carpeta)
-    scanned = scan(root, recursive=args.subcarpetas)
+    scanned = scan(root, recursive=args.subcarpetas, include_shortcuts=args.accesos)
     strategy = ExtensionStrategy(load_rules(args.reglas), move_unknown=not args.dejar_otros)
     plan = strategy.plan(root, scanned.files)
 
@@ -105,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     result = apply_plan(plan)
-    print(c.green(f"\n✓ {len(result.done)} archivos organizados.") + c.dim(" Deshacer: organizador --deshacer"))
+    print(c.green(f"\n✓ {len(result.done)} archivos organizados.") + c.dim(" Deshacer: organizador-cli --deshacer"))
     for move, reason in result.failed:
         print(c.red(f"  ✗ {move.source.name}: {reason}"))
     return 0 if result.ok else 1

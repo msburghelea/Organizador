@@ -8,10 +8,12 @@ from pathlib import Path
 
 from ..core.models import FileInfo
 from ..core.planner import Assignment
+from ..core.shortcuts import classify_shortcut
 from ..core.validation import folder_name_problem
 from .base import Strategy
 
 OTHERS_FOLDER = "Otros"
+SHORTCUT_EXTENSIONS = {"lnk", "url"}
 
 
 def load_rules(path: Path | None = None) -> dict[str, list[str]]:
@@ -45,17 +47,19 @@ class ExtensionStrategy(Strategy):
             for ext in extensions:
                 self._lookup.setdefault(ext, folder)  # first rule wins
 
-    def folder_for(self, file: FileInfo) -> str | None:
+    def classify(self, file: FileInfo) -> tuple[str | None, str]:
+        """Return ``(folder, reason)``; folder is None if the file should stay."""
+        if file.extension in SHORTCUT_EXTENSIONS:
+            return classify_shortcut(file.path)
+        ext = f".{file.extension}" if file.extension else "sin extensión"
         folder = self._lookup.get(file.extension)
         if folder:
-            return folder
-        return OTHERS_FOLDER if self.move_unknown else None
+            return folder, f"extensión {ext}"
+        return (OTHERS_FOLDER if self.move_unknown else None), f"{ext} no tiene categoría"
 
     def assign(self, files: list[FileInfo]) -> list[Assignment]:
         assignments = []
         for file in files:
-            folder = self.folder_for(file)
-            ext = f".{file.extension}" if file.extension else "sin extensión"
-            reason = f"extensión {ext}" if folder != OTHERS_FOLDER else f"{ext} no tiene categoría"
+            folder, reason = self.classify(file)
             assignments.append(Assignment(file=file, folder=folder, reason=reason))
         return assignments
