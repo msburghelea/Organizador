@@ -49,7 +49,7 @@ class AISettingsDialog(QDialog):
         self.key_edit = QLineEdit()
         self.key_edit.setEchoMode(QLineEdit.Password)
         stored = get_api_key()
-        self.key_edit.setPlaceholderText(f"Guardada: {mask(stored)}" if stored else "Pega aquí tu clave (empieza por AIza…)")
+        self.key_edit.setPlaceholderText(f"Guardada: {mask(stored)}" if stored else "Pega aquí tu clave de Google AI Studio")
         show = QPushButton("Mostrar")
         show.setCheckable(True)
         show.toggled.connect(
@@ -162,8 +162,10 @@ class AISettingsDialog(QDialog):
     def _save(self) -> None:
         typed = self.key_edit.text().strip()
         if typed:
-            if not typed.startswith("AIza") or len(typed) < 30:
-                self._show("✗ Eso no parece una clave de Gemini (empiezan por «AIza»).", False)
+            # The key format has changed over time, so only obvious mistakes are
+            # rejected here; "Probar conexión" is the real check.
+            if len(typed) < 20 or any(ch.isspace() for ch in typed):
+                self._show("✗ Eso no parece una clave de API completa. Cópiala otra vez de AI Studio.", False)
                 return
             try:
                 set_api_key(typed)
@@ -180,7 +182,7 @@ class AISettingsDialog(QDialog):
             self._show(f"✗ No se ha podido borrar: {exc}", False)
             return
         self.key_edit.clear()
-        self.key_edit.setPlaceholderText("Pega aquí tu clave (empieza por AIza…)")
+        self.key_edit.setPlaceholderText("Pega aquí tu clave de Google AI Studio")
         self.delete_button.setEnabled(False)
         self._show("Clave borrada.", True)
 
