@@ -4,16 +4,20 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "organizador"
-version = "0.3.0"
+version = "1.0.0"
 description = "Organiza tus carpetas por tipo de archivo o con IA, revisando cada cambio antes de aplicarlo."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
+authors = [{ name = "Mihai Sebastian Burghelea" }]
 dependencies = [
     "PySide6-Essentials>=6.6",
     "google-genai>=1.0",
     "keyring>=25",
 ]
+
+[project.urls]
+Repository = "https://github.com/msburghelea/Organizador"
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
@@ -28,7 +32,7 @@ organizador = "organizador.ui.app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"organizador.data" = ["*.json", "*.svg"]
+"organizador.data" = ["*.json", "*.svg", "*.png", "*.ico"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
