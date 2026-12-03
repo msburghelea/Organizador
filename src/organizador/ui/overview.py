@@ -82,14 +82,20 @@ def read_overview(root: Path, rules: ExtensionStrategy, notices: list[str] | Non
     """Scan ``root`` and label every item (safe to call off the UI thread)."""
     scanned = scan(root, include_shortcuts=True)
     overview = Overview(root=root, notices=list(notices or []))
-    project_dir = next((f for f in (root, *root.parents) if project_marker(f, strong_only=True)), None)
-    if project_dir is not None:
-        overview.project = project_marker(project_dir, strong_only=True)
-        where = "Esta carpeta es" if project_dir == root else f"Esta carpeta está dentro de «{project_dir.name}», que es"
+    own = project_marker(root, strong_only=True)
+    if own:  # the open folder IS a project: ordering it would break it
+        overview.project = own
         overview.notices.append(
-            f"{where} un proyecto de código ({overview.project}). Ordenarlo por dentro lo rompería, "
-            "así que aquí no se puede ordenar. Sube a la carpeta que lo contiene para moverlo entero."
+            f"Esta carpeta es un proyecto de código ({own}). Ordenarla por dentro lo rompería, "
+            "así que aquí no se puede ordenar. Sube a la carpeta que la contiene para moverla entera."
         )
+    else:  # inside a project: allowed (the user went there on purpose), with a warning
+        parent = next((f for f in root.parents if project_marker(f, strong_only=True)), None)
+        if parent is not None:
+            overview.notices.append(
+                f"Esta carpeta está dentro de «{parent.name}», que es un proyecto de código. "
+                "Puedes ordenarla, pero si el proyecto usa estos archivos podría dejar de funcionar."
+            )
     if scanned.truncated:
         overview.notices.append(
             f"La carpeta tiene muchísimos archivos: solo se muestran los primeros {len(scanned.files)}."

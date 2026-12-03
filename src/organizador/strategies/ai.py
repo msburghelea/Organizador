@@ -25,13 +25,13 @@ from .base import Strategy
 from .by_extension import SHORTCUT_EXTENSIONS, ExtensionStrategy
 
 BATCH_SIZE = 250  # a whole desktop fits in one request (the free tier has few per day)
-DEFAULT_INSTRUCTIONS = "Organízalo de forma lógica y fácil de encontrar."
+DEFAULT_INSTRUCTIONS = "(Sin instrucciones concretas: ordénalo todo de forma lógica y fácil de encontrar.)"
 
 SYSTEM_PROMPT = """Eres un asistente que ordena carpetas de Windows.
 Recibes una lista de elementos (archivos y carpetas) de UNA carpeta y decides a qué subcarpeta va cada uno.
 
 Reglas:
-1. Las instrucciones del usuario mandan sobre todo lo demás.
+1. Las instrucciones del usuario mandan sobre todo lo demás. Haz SOLO lo que piden: si hablan solo de algunos elementos (por ejemplo «ordena las imágenes por año»), todos los demás se quedan donde están ("carpeta": ""). Solo si no hay instrucciones concretas, ordénalo todo.
 2. Las carpetas se mueven enteras, con todo su contenido. Nunca propongas separar lo que hay dentro.
 3. "carpeta" es una ruta RELATIVA a la carpeta que se ordena. Puedes usar subcarpetas con "/" (máximo 3 niveles), por ejemplo "Clase/Redes".
 4. Nombres cortos y claros, en el idioma del usuario. Prohibidos los caracteres < > : " \\ | ? * y los nombres reservados de Windows (CON, NUL, COM1...).

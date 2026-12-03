@@ -232,7 +232,8 @@ class ReviewPanel(QWidget):
         self.tree.verticalScrollBar().setValue(scroll)
 
         folders = len(plan.by_folder())
-        self.summary.setText(f"{plural(len(plan), 'cambio')} en {plural(folders, 'carpeta')}")
+        source = "Propuesta de Gemini" if plan.strategy == "gemini" else "Ordenado por tipo"
+        self.summary.setText(f"{source} · {plural(len(plan), 'cambio')} en {plural(folders, 'carpeta')}")
         self.root_label.setText(str(plan.root))
         self._building = False
         self._refresh_counts()

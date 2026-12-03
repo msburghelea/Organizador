@@ -199,3 +199,13 @@ def test_nothing_goes_inside_a_project(make_files):
     # Gemini is told which existing folders are projects
     assert "api-tareas (proyecto: no meter nada dentro)" in provider.prompts[0]
     assert "Cosas varias (proyecto" not in provider.prompts[0]
+
+
+def test_gemini_is_told_to_do_only_what_was_asked(make_files):
+    root = make_files("a.jpg")
+    provider = FakeProvider({"asignaciones": []})
+    AIStrategy(provider, "ordena las imágenes por año").plan(root, scan(root).files)
+    from organizador.strategies.ai import SYSTEM_PROMPT
+
+    assert "Haz SOLO lo que piden" in SYSTEM_PROMPT
+    assert "ordena las imágenes por año" in provider.prompts[0]

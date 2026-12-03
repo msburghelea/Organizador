@@ -122,6 +122,7 @@ def test_overview_navigation_and_project_lock(app, make_files):
     loose = make_files("index.html", "requirements.txt", root=root.parent / "escritorio-con-html")
     assert not read_overview(loose, ExtensionStrategy()).project  # loose files do not lock a desktop
 
-    make_files("api/src/index.js", root=root)  # a folder *inside* a project is locked too
+    make_files("api/src/index.js", root=root)  # inside a project: allowed, with a warning
     panel.set_overview(read_overview(root / "api" / "src", ExtensionStrategy()))
-    assert panel.project_locked and "dentro de «api»" in panel.notice.text()
+    assert not panel.project_locked and panel.ai_button.isEnabled()
+    assert "dentro de «api»" in panel.notice.text()
