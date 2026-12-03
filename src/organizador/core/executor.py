@@ -72,7 +72,7 @@ def apply_plan(plan: Plan, history_dir: Path | None = None) -> ExecutionResult:
 
         move.destination = destination
         result.done.append(move)
-        journal.moves.append({"source": str(move.source), "destination": str(destination)})
+        journal.moves.append({"source": str(move.source), "destination": str(destination), "reason": move.reason})
         journal.save()
 
     if journal.created_dirs and not journal.moves:

@@ -168,3 +168,34 @@ def test_per_minute_limit_is_retried(monkeypatch):
 def test_missing_key_is_a_clear_error():
     with pytest.raises(AIError, match="Falta la clave"):
         GeminiProvider("")
+
+
+def test_nothing_goes_inside_a_project(make_files):
+    """Real case: Gemini put loose code inside the user's projects."""
+    root = make_files(
+        "script_backup.py", "config.json", "foto.jpg",
+        "api-tareas/package.json", "web-portfolio/index.html", "Cosas varias/notas.txt",
+    )
+    scanned = scan(root)
+    items = scanned.files + scanned.folders
+
+    def answer(prompt):
+        ids = {i["nombre"]: i["id"] for i in items_in(prompt)}
+        return {"asignaciones": [
+            {"id": ids["script_backup.py"], "carpeta": "api-tareas", "motivo": "código"},
+            {"id": ids["config.json"], "carpeta": "web-portfolio/config", "motivo": "configuración"},
+            {"id": ids["foto.jpg"], "carpeta": "Cosas varias", "motivo": "foto"},
+            {"id": ids["api-tareas"], "carpeta": "Proyectos", "motivo": "proyecto"},
+        ]}
+
+    provider = FakeProvider(answer)
+    existing = [f.name for f in scanned.folders]
+    plan = AIStrategy(provider, "", existing_folders=existing).plan(root, items)
+
+    assert by_name(plan, root) == {"foto.jpg": "Cosas varias", "api-tareas": "Proyectos"}
+    reasons = plan.unchanged_reasons
+    assert reasons[root / "script_backup.py"] == "no se mete nada dentro del proyecto «api-tareas»"
+    assert reasons[root / "config.json"] == "no se mete nada dentro del proyecto «web-portfolio»"
+    # Gemini is told which existing folders are projects
+    assert "api-tareas (proyecto: no meter nada dentro)" in provider.prompts[0]
+    assert "Cosas varias (proyecto" not in provider.prompts[0]

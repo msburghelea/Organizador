@@ -27,7 +27,7 @@ class Journal:
     root: str
     strategy: str
     created: str
-    moves: list[dict[str, str]] = field(default_factory=list)  # {"source", "destination"}
+    moves: list[dict[str, str]] = field(default_factory=list)  # {"source", "destination", "reason"}
     created_dirs: list[str] = field(default_factory=list)
     undone: bool = False
     path: Path | None = field(default=None, repr=False, compare=False)

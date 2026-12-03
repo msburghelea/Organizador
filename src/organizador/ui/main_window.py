@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QFontMetrics
+from collections import Counter
+
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices, QFontMetrics
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -67,7 +69,8 @@ class MessagePage(QWidget):
         self.text.setAlignment(Qt.AlignCenter)
         self.text.setWordWrap(True)
         self.errors = QListWidget()
-        self.errors.setMaximumHeight(160)
+        self.errors.setMaximumHeight(230)
+        self.errors.setMinimumWidth(460)
         self.errors.setMaximumWidth(620)
         self.errors.hide()
         self.buttons = QHBoxLayout()
@@ -91,9 +94,9 @@ class MessagePage(QWidget):
             button.deleteLater()
         self._button_widgets.clear()
 
-    def show_errors(self, errors: list[str]) -> None:
-        self.errors.addItems(errors)
-        self.errors.setVisible(bool(errors))
+    def show_list(self, lines: list[str]) -> None:
+        self.errors.addItems(lines)
+        self.errors.setVisible(bool(lines))
 
     def add_button(self, text: str, callback, object_name: str = "") -> None:
         button = QPushButton(text)
@@ -133,6 +136,7 @@ class MainWindow(QMainWindow):
         self.overview.ai_requested.connect(self.analyze_with_ai)
         self.overview.configure_requested.connect(self.configure_ai)
         self.overview.refresh_requested.connect(self.load_overview)
+        self.overview.open_requested.connect(self.open_in_explorer)
         self.overview.set_recent(self.settings.recent_instructions)
         self.message_page = MessagePage()
         self.review = ReviewPanel()
@@ -390,23 +394,33 @@ class MainWindow(QMainWindow):
 
     def _show_result(self, result: ExecutionResult) -> None:
         self._set_busy(False)
+        root = self.plan.root if self.plan else self.root
         self.plan = None
         done, failed = len(result.done), len(result.failed)
         page = self.message_page
         if done:
-            text = f"{plural(done, 'elemento organizado', 'elementos organizados')}."
+            text = f"{plural(done, 'elemento organizado', 'elementos organizados')} dentro de «{root.name}»."
             if failed:
-                text += f" {plural(failed, 'no se ha podido mover', 'no se han podido mover')}:"
+                text += f" {plural(failed, 'no se ha podido mover', 'no se han podido mover')}."
             page.show_message("✓", "Cambios aplicados", text, "#3fb950")
         else:
             page.show_message("!", "No se ha movido nada", "Ningún elemento se ha podido mover:", "#f85149")
-        page.show_errors([f"{move.source.name} — {reason}" for move, reason in result.failed])
+        # Where everything went, so the user can find it
+        counts = Counter(move.destination.parent.relative_to(root).as_posix() for move in result.done)
+        lines = [f"→  {folder}/   ({count})" for folder, count in sorted(counts.items(), key=lambda x: x[0].lower())]
+        lines += [f"✗  {move.source.name} — {reason}" for move, reason in result.failed]
+        page.show_list(lines)
         if done:
             page.add_button("Deshacer", self.undo_last, "Danger")
+        page.add_button("Abrir en el Explorador", self.open_in_explorer)
         page.add_button("Ver la carpeta", self.load_overview, "Primary")
         self.stack.setCurrentWidget(page)
         self.refresh_undo_button()
         self.statusBar().showMessage("Cambios aplicados. Puedes deshacerlos cuando quieras.")
+
+    def open_in_explorer(self) -> None:
+        if self.root is not None and self.root.is_dir():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.root)))
 
     def discard_plan(self) -> None:
         self.plan = None
@@ -439,7 +453,7 @@ class MainWindow(QMainWindow):
         page = self.message_page
         restored = plural(result.restored, "elemento restaurado", "elementos restaurados")
         page.show_message("↺", "Cambios deshechos", f"{restored}.")
-        page.show_errors([f"{path} — {reason}" for path, reason in result.failed])
+        page.show_list([f"✗  {path} — {reason}" for path, reason in result.failed])
         page.add_button("Ver la carpeta", self.load_overview, "Primary")
         self.stack.setCurrentWidget(page)
         self.refresh_undo_button()

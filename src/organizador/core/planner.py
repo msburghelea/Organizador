@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .models import FileInfo, Move, Plan
-from .validation import is_within, relative_folder_problem
+from .validation import is_within, project_in_path, relative_folder_problem
 
 
 @dataclass(frozen=True)
@@ -69,6 +69,11 @@ def build_plan(root: Path, assignments: list[Assignment], strategy: str) -> Plan
             plan.unchanged.append(source)
             plan.unchanged_reasons[source] = "una carpeta no puede ir dentro de sí misma"
             continue
+        project = project_in_path(root, target_dir)
+        if project:
+            plan.unchanged.append(source)
+            plan.unchanged_reasons[source] = f"no se mete nada dentro del proyecto «{project}»"
+            continue
 
         destination = unique_destination(target_dir / source.name, taken, is_dir=assignment.file.is_dir)
         taken.add(_key(destination))
@@ -98,6 +103,9 @@ def change_folder(plan: Plan, move: Move, folder: str) -> str | None:
         return "no se puede meter una carpeta dentro de sí misma"
     if _key(target_dir) == _key(move.source.parent):
         return "el elemento ya está en esa carpeta"
+    project = project_in_path(plan.root, target_dir)
+    if project:
+        return f"no se mete nada dentro del proyecto «{project}»"
 
     taken = {_key(m.destination) for m in plan.moves if m is not move}
     move.destination = unique_destination(target_dir / move.source.name, taken, is_dir=move.is_dir)

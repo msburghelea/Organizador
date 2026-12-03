@@ -113,6 +113,7 @@ class FolderOverview(QWidget):
     ai_requested = Signal(str)
     configure_requested = Signal()
     refresh_requested = Signal()
+    open_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -136,9 +137,12 @@ class FolderOverview(QWidget):
         titles.addWidget(self.title)
         titles.addWidget(self.path)
         header.addLayout(titles, 1)
+        open_button = QPushButton("Abrir en el Explorador")
+        open_button.clicked.connect(self.open_requested.emit)
         refresh = QPushButton("Actualizar")
         refresh.setToolTip("Volver a leer la carpeta")
         refresh.clicked.connect(self.refresh_requested.emit)
+        header.addWidget(open_button, 0, Qt.AlignTop)
         header.addWidget(refresh, 0, Qt.AlignTop)
         layout.addLayout(header)
 
@@ -272,8 +276,8 @@ class FolderOverview(QWidget):
             self.summary.setText("La carpeta está vacía: no hay nada que ordenar.")
         else:
             counts = Counter(e.category for e in files)
-            chips = "  ".join(
-                f"<span style='color:{COLORS['text']}'>{count}</span>&nbsp;{name.lower()}"
+            chips = " · ".join(
+                f"{name}&nbsp;<span style='color:{COLORS['text']}'>{count}</span>"
                 for name, count in counts.most_common(6)
             )
             head = f"<b>{plural(len(files), 'archivo')}</b> · <b>{plural(len(folders), 'carpeta')}</b> · {human_size(total_size)}"

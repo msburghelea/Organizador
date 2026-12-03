@@ -129,3 +129,10 @@ def test_corrupt_settings_fall_back_to_defaults(tmp_path):
     path = tmp_path / "ajustes.json"
     path.write_text("{esto no es json", encoding="utf-8")
     assert load_settings(path) == Settings()
+
+
+def test_user_cannot_drop_files_into_a_project(make_files):
+    root = make_files("a.js", "api/package.json")
+    plan = plan_with_folders(root)
+    move = next(m for m in plan.moves if m.source.name == "a.js")
+    assert "proyecto «api»" in change_folder(plan, move, "api/src")

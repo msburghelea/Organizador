@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path, PurePath
 
+from .folders import project_marker
 from .models import Move
 
 MAX_FOLDER_DEPTH = 3
@@ -62,6 +63,26 @@ def is_within(path: Path, root: Path) -> bool:
         return False
 
 
+def project_in_path(root: Path, target_dir: Path) -> str | None:
+    """Name of the existing code project ``target_dir`` is inside, if any.
+
+    Dropping files into a project (a website, a git repo...) would mix them
+    with its code, so no destination may be inside one.
+    """
+    try:
+        parts = target_dir.resolve().relative_to(root.resolve()).parts
+    except ValueError:
+        return None
+    current = root
+    for part in parts:
+        current = current / part
+        if not current.is_dir():
+            return None  # folders that do not exist yet cannot be projects
+        if project_marker(current):
+            return current.name
+    return None
+
+
 def move_problem(move: Move, root: Path) -> str | None:
     """Return why ``move`` must not be executed, or None if it is safe."""
     if not is_within(move.source, root):
@@ -77,6 +98,9 @@ def move_problem(move: Move, root: Path) -> str | None:
             return "no se puede meter una carpeta dentro de sí misma"
     elif not move.source.is_file():
         return "el archivo de origen ya no existe"
+    project = project_in_path(root, move.destination.parent)
+    if project:
+        return f"no se mete nada dentro del proyecto «{project}»"
     relative = move.destination.parent.resolve().relative_to(root.resolve())
     if str(relative) != ".":
         problem = relative_folder_problem(relative.as_posix())
