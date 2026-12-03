@@ -4,12 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "organizador"
-version = "0.2.0"
+version = "0.3.0"
 description = "Organiza tus carpetas por tipo de archivo o con IA, revisando cada cambio antes de aplicarlo."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-dependencies = ["PySide6-Essentials>=6.6"]
+dependencies = [
+    "PySide6-Essentials>=6.6",
+    "google-genai>=1.0",
+    "keyring>=25",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

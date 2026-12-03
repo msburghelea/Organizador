@@ -11,6 +11,7 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 class _Signals(QObject):
     finished = Signal(object)
     failed = Signal(str)
+    progress = Signal(str)
 
 
 class Worker(QRunnable):
@@ -36,8 +37,19 @@ class TaskRunner:
         self._pool = QThreadPool.globalInstance()
         self._active: set[Worker] = set()
 
-    def run(self, fn: Callable[[], Any], on_done: Callable[[Any], None], on_error: Callable[[str], None]) -> None:
+    def run(
+        self,
+        fn: Callable[..., Any],
+        on_done: Callable[[Any], None],
+        on_error: Callable[[str], None],
+        on_progress: Callable[[str], None] | None = None,
+    ) -> None:
+        """Run ``fn`` in the background. With ``on_progress``, ``fn`` receives a
+        ``report(message)`` function it can call from the worker thread."""
         worker = Worker(fn)
+        if on_progress is not None:
+            worker.fn = lambda: fn(worker.signals.progress.emit)
+            worker.signals.progress.connect(on_progress)
         worker.setAutoDelete(False)
         self._active.add(worker)
 

@@ -20,6 +20,14 @@ def default_settings_path() -> Path:
 class Settings:
     # Custom names for destination folders, e.g. {"Imágenes": "Fotos"}.
     folder_names: dict[str, str] = field(default_factory=dict)
+    # AI mode. The API key is NOT here: it lives in the Windows credential store.
+    ai_model: str = "gemini-3.5-flash-lite"
+    recent_instructions: list[str] = field(default_factory=list)
+
+    def remember_instructions(self, text: str, keep: int = 6) -> None:
+        text = text.strip()
+        if text:
+            self.recent_instructions = [text] + [t for t in self.recent_instructions if t != text][: keep - 1]
 
     def remember_rename(self, old: str, new: str) -> None:
         """Remember that the folder shown as ``old`` should be called ``new``.

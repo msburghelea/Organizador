@@ -55,8 +55,10 @@ def build_plan(root: Path, assignments: list[Assignment], strategy: str) -> Plan
             continue
 
         folder = assignment.folder.replace("\\", "/").strip("/")
-        if relative_folder_problem(folder):
+        problem = relative_folder_problem(folder)
+        if problem:
             plan.unchanged.append(source)
+            plan.unchanged_reasons[source] = f"destino no válido: {problem}"
             continue
 
         target_dir = root.joinpath(*folder.split("/"))
@@ -64,7 +66,8 @@ def build_plan(root: Path, assignments: list[Assignment], strategy: str) -> Plan
             plan.unchanged.append(source)  # already in the right place
             continue
         if assignment.file.is_dir and is_within(target_dir, source):
-            plan.unchanged.append(source)  # a folder cannot go inside itself
+            plan.unchanged.append(source)
+            plan.unchanged_reasons[source] = "una carpeta no puede ir dentro de sí misma"
             continue
 
         destination = unique_destination(target_dir / source.name, taken, is_dir=assignment.file.is_dir)

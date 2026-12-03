@@ -37,6 +37,16 @@ QFrame#Sidebar {{
     background: {COLORS["panel"]};
     border-right: 1px solid {COLORS["border"]};
 }}
+QFrame#Sidebar QLabel, QWidget#AIPanel, QDialog QLabel {{ background: transparent; }}
+QComboBox {{
+    background: {COLORS["bg"]}; border: 1px solid {COLORS["border"]};
+    border-radius: 6px; padding: 6px 8px;
+}}
+QComboBox:focus {{ border-color: {COLORS["blue"]}; }}
+QComboBox QAbstractItemView {{
+    background: {COLORS["panel_alt"]}; border: 1px solid {COLORS["border"]};
+    selection-background-color: {COLORS["blue_btn"]};
+}}
 QLabel#Title {{ font-size: 16pt; font-weight: 600; background: transparent; }}
 QLabel#Heading {{ font-size: 13pt; font-weight: 600; background: transparent; }}
 QLabel#Section {{
@@ -72,7 +82,8 @@ QPushButton#Primary {{ background: {COLORS["blue_btn"]}; border-color: {COLORS["
 QPushButton#Primary:hover {{ background: {COLORS["blue"]}; }}
 QPushButton#Merge {{ background: {COLORS["green_btn"]}; border-color: #2ea04366; font-weight: 600; padding: 7px 18px; }}
 QPushButton#Merge:hover {{ background: {COLORS["green_btn_hover"]}; }}
-QPushButton#Merge:disabled, QPushButton#Primary:disabled {{ background: #1b3a26; color: #6e7681; border-color: #21262d; }}
+QPushButton#Merge:disabled {{ background: #1b3a26; color: #6e7681; border-color: #21262d; }}
+QPushButton#Primary:disabled {{ background: #172a45; color: #6e7681; border-color: #21262d; }}
 QPushButton#Danger {{ color: {COLORS["red"]}; }}
 QPushButton#Danger:hover {{ background: #da3633; color: white; border-color: #da3633; }}
 
@@ -168,6 +179,8 @@ def apply_theme(app: QApplication) -> None:
     palette.setColor(QPalette.HighlightedText, QColor("#ffffff"))
     palette.setColor(QPalette.ToolTipBase, QColor(COLORS["panel_alt"]))
     palette.setColor(QPalette.ToolTipText, QColor(COLORS["text"]))
+    palette.setColor(QPalette.Link, QColor(COLORS["blue"]))
+    palette.setColor(QPalette.LinkVisited, QColor(COLORS["blue"]))
     app.setPalette(palette)
     font = QFont("Segoe UI")
     font.setPointSize(10)

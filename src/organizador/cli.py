@@ -3,6 +3,7 @@
     organizador-cli escritorio            # show the plan (changes nothing)
     organizador-cli "D:\\Descargas" --aplicar
     organizador-cli --deshacer
+    organizador-cli escritorio --ia "separa lo de clase por asignatura"
 """
 
 from __future__ import annotations
@@ -17,7 +18,11 @@ from .core.history import last_undoable
 from .core.models import Plan
 from .core.paths import special_folder
 from .core.scanner import scan
+from .ai.base import AIError
+from .ai.gemini import GeminiProvider
+from .ai.secrets import get_api_key
 from .core.settings import load_settings
+from .strategies.ai import AIStrategy
 from .strategies.by_extension import ExtensionStrategy, load_rules
 
 _SHORTCUTS = {"escritorio": "desktop", "descargas": "downloads", "documentos": "documents"}
@@ -69,6 +74,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dejar-otros", action="store_true", help="no mover archivos sin categoría")
     parser.add_argument("--accesos", action="store_true", help="ordenar también los accesos directos (juegos y apps)")
     parser.add_argument("--carpetas", action="store_true", help="mover carpetas enteras según su contenido")
+    parser.add_argument("--ia", metavar="INSTRUCCIONES", help="organizar con Gemini siguiendo estas instrucciones")
     args = parser.parse_args(argv)
 
     if os.name == "nt":
@@ -91,10 +97,24 @@ def main(argv: list[str] | None = None) -> int:
 
     root = _resolve_folder(args.carpeta)
     scanned = scan(root, include_shortcuts=args.accesos)
-    strategy = ExtensionStrategy(
-        load_rules(args.reglas), move_unknown=not args.dejar_otros, folder_names=load_settings().folder_names
+    settings = load_settings()
+    items = scanned.files + (scanned.folders if args.carpetas else [])
+    rules = ExtensionStrategy(
+        load_rules(args.reglas), move_unknown=not args.dejar_otros, folder_names=settings.folder_names
     )
-    plan = strategy.plan(root, scanned.files + (scanned.folders if args.carpetas else []))
+    if args.ia is not None:
+        try:
+            provider = GeminiProvider(get_api_key(), settings.ai_model)
+            strategy = AIStrategy(
+                provider, args.ia, existing_folders=[f.name for f in scanned.folders], hints=rules,
+                progress=lambda message: print(c.dim(message)),
+            )
+            plan = strategy.plan(root, items)
+        except AIError as exc:
+            print(c.red(str(exc)))
+            return 1
+    else:
+        plan = rules.plan(root, items)
 
     if not plan.moves:
         print("Todo está en orden, no hay nada que mover.")

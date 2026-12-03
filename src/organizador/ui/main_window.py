@@ -15,6 +15,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QListWidget,
+    QMenu,
+    QPlainTextEdit,
     QMainWindow,
     QMessageBox,
     QPushButton,
@@ -30,12 +32,24 @@ from ..core.models import Plan
 from ..core.paths import public_desktop_items, special_folder
 from ..core.scanner import ScanResult, scan
 from ..core.settings import load_settings, save_settings
+from ..ai.base import AIError
+from ..ai.gemini import GeminiProvider
+from ..ai.secrets import get_api_key
+from ..strategies.ai import AIStrategy
+from .ai_dialog import AISettingsDialog
 from ..strategies.by_extension import ExtensionStrategy
 from .format import plural
 from .review import ReviewPanel
 from .workers import TaskRunner
 
 QUICK_FOLDERS = [("Escritorio", "desktop"), ("Descargas", "downloads"), ("Documentos", "documents")]
+AI_EXAMPLES = [
+    "Separa lo de clase por asignatura y lo demás por tipo",
+    "Juegos por plataforma (Steam, Epic, Riot…) y apps por uso: programación, diseño, comunicación",
+    "Agrupa por proyecto o tema, no por tipo de archivo",
+    "Fotos y vídeos por año; documentos en Personal y Trabajo",
+    "Deja los accesos directos que más uso y ordena el resto",
+]
 
 
 class ModeCard(QFrame):
@@ -151,7 +165,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("Organizador")
         self.resize(1180, 720)
-        self.setMinimumSize(900, 560)
+        self.setMinimumSize(900, 680)
 
         self.root: Path | None = None
         self.plan: Plan | None = None
@@ -225,11 +239,12 @@ class MainWindow(QMainWindow):
         layout.addWidget(self._section("2 · Modo"))
         self.mode_group = QButtonGroup(self)
         self.auto_card = ModeCard("Automático", "Agrupa por tipo: imágenes, documentos, vídeos…", self.mode_group)
-        self.ai_card = ModeCard("Con IA", "Describe cómo lo quieres y la IA lo propone. Próximamente.", self.mode_group)
-        self.ai_card.setEnabled(False)
+        self.ai_card = ModeCard("Con IA (Gemini)", "Escribe cómo lo quieres y Gemini propone el orden.", self.mode_group)
         self.auto_card.radio.setChecked(True)
         layout.addWidget(self.auto_card)
         layout.addWidget(self.ai_card)
+        layout.addWidget(self._build_ai_panel())
+        self.ai_card.toggled.connect(self._on_mode_changed)
 
         layout.addWidget(self._section("Opciones"))
         self.shortcuts_check = QCheckBox("Ordenar accesos directos (juegos y apps)")
@@ -258,6 +273,78 @@ class MainWindow(QMainWindow):
         self.undo_button.clicked.connect(self.undo_last)
         layout.addWidget(self.undo_button)
         return sidebar
+
+    def _build_ai_panel(self) -> QWidget:
+        self.ai_panel = QWidget()
+        self.ai_panel.setObjectName("AIPanel")
+        panel = QVBoxLayout(self.ai_panel)
+        panel.setContentsMargins(0, 2, 0, 0)
+        panel.setSpacing(6)
+        self.ai_text = QPlainTextEdit()
+        self.ai_text.setPlaceholderText("Ej.: Separa lo de clase por asignatura y los juegos por plataforma")
+        self.ai_text.setFixedHeight(78)
+        if self.settings.recent_instructions:
+            self.ai_text.setPlainText(self.settings.recent_instructions[0])
+        panel.addWidget(self.ai_text)
+
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        examples = QPushButton("Ejemplos ▾")
+        examples.clicked.connect(lambda: self._examples_menu().exec(examples.mapToGlobal(examples.rect().bottomLeft())))
+        configure = QPushButton("Configurar IA")
+        configure.clicked.connect(self.configure_ai)
+        row.addWidget(examples)
+        row.addWidget(configure)
+        panel.addLayout(row)
+
+        self.ai_status = QLabel()
+        self.ai_status.setObjectName("Muted")
+        self.ai_status.setWordWrap(True)
+        panel.addWidget(self.ai_status)
+        self.ai_panel.hide()
+        self._refresh_ai_status()
+        return self.ai_panel
+
+    def _examples_menu(self) -> QMenu:
+        menu = QMenu(self)
+        recent = [t for t in self.settings.recent_instructions if t not in AI_EXAMPLES]
+        if recent:
+            menu.addSection("Recientes")
+            for text in recent:
+                menu.addAction(text[:70] + ("…" if len(text) > 70 else ""), lambda t=text: self.ai_text.setPlainText(t))
+            menu.addSection("Ejemplos")
+        for text in AI_EXAMPLES:
+            menu.addAction(text, lambda t=text: self.ai_text.setPlainText(t))
+        return menu
+
+    def _on_mode_changed(self, ai: bool) -> None:
+        self.ai_panel.setVisible(ai)
+        self.others_check.setVisible(not ai)  # only meaningful for the automatic rules
+        self.analyze_button.setText("Analizar con Gemini" if ai else "Analizar carpeta")
+        if ai:
+            self.ai_text.setFocus()
+
+    def _refresh_ai_status(self) -> None:
+        if get_api_key():
+            self.ai_status.setText(f"● Conectado · {self.settings.ai_model}")
+            self.ai_status.setStyleSheet("color: #3fb950;")
+        else:
+            self.ai_status.setText("● Falta la clave de API: pulsa «Configurar IA»")
+            self.ai_status.setStyleSheet("color: #d29922;")
+
+    def configure_ai(self) -> bool:
+        dialog = AISettingsDialog(self, self.settings)
+        accepted = dialog.exec() == AISettingsDialog.Accepted
+        if accepted:
+            self._save_settings()
+        self._refresh_ai_status()
+        return accepted
+
+    def _save_settings(self) -> None:
+        try:
+            save_settings(self.settings)
+        except OSError as exc:
+            QMessageBox.warning(self, "Organizador", f"No se han podido guardar los ajustes:\n{exc}")
 
     @staticmethod
     def _section(text: str) -> QLabel:
@@ -293,6 +380,9 @@ class MainWindow(QMainWindow):
         if not self.root.is_dir():
             QMessageBox.warning(self, "Organizador", f"La carpeta no existe:\n{self.root}")
             return
+        if self.ai_card.radio.isChecked():
+            self.analyze_with_ai()
+            return
         root = self.root
         shortcuts = self.shortcuts_check.isChecked()
         with_folders = self.folders_check.isChecked()
@@ -313,6 +403,48 @@ class MainWindow(QMainWindow):
 
         self._set_busy(True, "Analizando…")
         self.tasks.run(work, self._show_plan, self._show_error)
+
+    def analyze_with_ai(self) -> None:
+        if not get_api_key() and not self.configure_ai():
+            return
+        try:
+            provider = GeminiProvider(get_api_key(), self.settings.ai_model)
+        except AIError as exc:
+            QMessageBox.warning(self, "Gemini", str(exc))
+            return
+
+        root = self.root
+        instructions = self.ai_text.toPlainText().strip()
+        shortcuts = self.shortcuts_check.isChecked()
+        with_folders = self.folders_check.isChecked()
+        hints = ExtensionStrategy(folder_names=self.settings.folder_names)
+        self.settings.remember_instructions(instructions)
+        self._save_settings()
+        self._public_items = public_desktop_items() if self._is_desktop(root) else []
+
+        def work(report) -> tuple[Plan, ScanResult]:
+            scanned = scan(root, include_shortcuts=shortcuts)
+            items = scanned.files + (scanned.folders if with_folders else [])
+            strategy = AIStrategy(
+                provider,
+                instructions,
+                existing_folders=[f.name for f in scanned.folders],
+                hints=hints,
+                progress=report,
+            )
+            plan = strategy.plan(root, items)
+            if not with_folders:
+                for folder in scanned.folders:
+                    plan.unchanged.append(folder.path)
+                    plan.unchanged_reasons[folder.path] = "carpeta (opción desactivada)"
+            return plan, scanned
+
+        self.message_page.show_message(
+            "…", "Gemini está pensando", "Suele tardar unos segundos. No se mueve nada hasta que lo revises."
+        )
+        self.stack.setCurrentWidget(self.message_page)
+        self._set_busy(True, "Preguntando a Gemini…")
+        self.tasks.run(work, self._show_plan, self._show_error, on_progress=self.statusBar().showMessage)
 
     def _show_plan(self, outcome: tuple[Plan, ScanResult]) -> None:
         plan, scanned = outcome
@@ -451,5 +583,7 @@ class MainWindow(QMainWindow):
 
     def _show_error(self, message: str) -> None:
         self._set_busy(False)
-        QMessageBox.critical(self, "Organizador", f"Ha ocurrido un error:\n{message}")
-        self.statusBar().showMessage("Error")
+        if self.stack.currentWidget() is self.message_page:
+            self.show_welcome()
+        QMessageBox.warning(self, "Organizador", message)
+        self.statusBar().showMessage("No se ha podido completar")

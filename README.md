@@ -5,7 +5,7 @@ Ordena el escritorio, la carpeta de descargas o cualquier carpeta de Windows en 
 Dos modos:
 
 - **Automático**: agrupa los archivos por tipo (Imágenes, Documentos, Vídeos...) con reglas que puedes editar. Los accesos directos los separa en **Juegos** y **Aplicaciones** leyendo a dónde apuntan (Steam, Epic, Riot, Rockstar...). Las carpetas las mira por dentro para proponer a dónde va cada una (una web o un proyecto a **Proyectos**, una carpeta de fotos a **Imágenes**), pero siempre las mueve enteras.
-- **Con IA** *(en desarrollo)*: le describes cómo lo quieres ("separa lo de clase por asignatura") y la IA propone una organización.
+- **Con IA (Gemini)**: le describes cómo lo quieres ("separa lo de clase por asignatura y los juegos por plataforma") y Gemini propone una organización, que revisas igual que en el modo automático.
 
 ![Pantalla de revisión](docs/captura.png)
 
@@ -16,6 +16,14 @@ Elegir carpeta → Escanear → Estrategia (reglas | IA) → PLAN → Revisar �
 ```
 
 Las estrategias **nunca tocan el disco**. Solo generan un *plan* (una lista de movimientos propuestos) que el usuario revisa y acepta. Así el modo IA es seguro: la IA propone y el programa valida y ejecuta.
+
+### Modo IA
+
+- Solo se envían **metadatos**: nombres, tamaños, fechas, a dónde apuntan los accesos directos (sin tu ruta de usuario) y un resumen de cada carpeta. **Nunca el contenido de los archivos.**
+- La respuesta se pide como **JSON con un esquema fijo** y se trata como datos no fiables: ids desconocidos se ignoran, y cada carpeta propuesta pasa la misma validación que el modo automático (nada de `../`, rutas absolutas ni nombres reservados).
+- Pensado para el **plan gratuito**: un análisis es normalmente **una sola petición**, el modelo por defecto es `gemini-3.5-flash-lite` (el de más cuota gratuita), "Probar conexión" no gasta cuota de generación, y los límites por minuto se reintentan solos.
+- La clave de API se guarda en el **Administrador de credenciales de Windows** (`keyring`), nunca en un archivo.
+- Todo pasa por una interfaz `AIProvider` mínima: añadir otro proveedor (OpenAI, Ollama...) es escribir una clase.
 
 ### Seguridad
 
@@ -30,12 +38,16 @@ Las estrategias **nunca tocan el disco**. Solo generan un *plan* (una lista de m
 
 Requiere Python 3.10 o superior.
 
-```bash
+```powershell
 git clone https://github.com/TU_USUARIO/organizador.git
 cd organizador
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install -e .
 organizador
 ```
+
+Para el modo IA necesitas una clave gratuita de [Google AI Studio](https://aistudio.google.com/apikey); pégala en **Configurar IA**.
 
 1. Elige una carpeta: Escritorio, Descargas, Documentos u otra cualquiera.
 2. Elige el modo y pulsa **Analizar carpeta**.
@@ -49,6 +61,7 @@ organizador-cli escritorio                 # vista previa, no cambia nada
 organizador-cli descargas --aplicar        # aplica tras pedir confirmación
 organizador-cli "D:\Fotos" --dejar-otros   # no mueve los archivos sin categoría
 organizador-cli --deshacer                 # deshace la última organización
+organizador-cli escritorio --accesos --carpetas --ia "juegos por plataforma"   # con Gemini
 ```
 
 Con `--reglas mis_reglas.json` puedes usar tus propias categorías ([ejemplo](src/organizador/data/default_rules.json)).
@@ -69,10 +82,16 @@ src/organizador/
 │   ├── settings.py    preferencias guardadas (nombres de carpetas)
 │   └── paths.py       carpetas especiales de Windows
 ├── strategies/      # deciden a dónde va cada archivo
-│   └── by_extension.py
+│   ├── by_extension.py  reglas por tipo
+│   └── ai.py            Gemini: prompt, esquema JSON, lotes y validación
+├── ai/              # proveedores de IA
+│   ├── base.py          interfaz AIProvider
+│   ├── gemini.py        Gemini (google-genai) y errores traducidos
+│   └── secrets.py       clave en el Administrador de credenciales
 ├── ui/              # interfaz gráfica (PySide6)
 │   ├── main_window.py  barra lateral y pantallas
 │   ├── review.py       revisión de cambios estilo pull request
+│   ├── ai_dialog.py    ajustes de Gemini
 │   ├── workers.py      tareas en segundo plano
 │   └── theme.py        tema oscuro
 └── cli.py
@@ -82,12 +101,12 @@ src/organizador/
 
 ```bash
 pip install -e ".[dev]"
-pytest
+pytest            # los tests de IA usan un proveedor falso: no gastan cuota
 ```
 
 ## Hoja de ruta
 
 - [x] Núcleo: escaneo, plan, reglas por extensión, ejecución segura y deshacer
 - [x] Interfaz gráfica con revisión de cambios estilo GitHub
-- [ ] Modo IA con Gemini
+- [x] Modo IA con Gemini
 - [ ] Ejecutable `.exe` y release
