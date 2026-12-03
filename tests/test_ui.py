@@ -1,0 +1,61 @@
+"""Smoke tests of the review screen, run without opening a window."""
+
+import os
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+pytest.importorskip("PySide6")
+
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from organizador.core.scanner import scan  # noqa: E402
+from organizador.strategies.by_extension import ExtensionStrategy  # noqa: E402
+from organizador.ui.format import human_size, plural  # noqa: E402
+from organizador.ui.review import ReviewPanel  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+def find_group(tree, prefix):
+    for i in range(tree.topLevelItemCount()):
+        if tree.topLevelItem(i).text(0).startswith(prefix):
+            return tree.topLevelItem(i)
+    raise AssertionError(prefix)
+
+
+def test_review_checkboxes_update_the_plan(app, make_files):
+    root = make_files("a.jpg", "b.png", "c.pdf")
+    plan = ExtensionStrategy().plan(root, scan(root).files)
+    panel = ReviewPanel()
+    panel.set_plan(plan)
+    assert panel.accept_button.text() == "Aceptar 3 cambios"
+
+    images = find_group(panel.tree, "Imágenes")
+    images.child(0).setCheckState(0, Qt.Unchecked)
+    assert len(plan.selected_moves) == 2
+    assert images.checkState(0) == Qt.PartiallyChecked
+
+    images.setCheckState(0, Qt.Unchecked)  # the folder checkbox toggles all its files
+    assert [m.source.name for m in plan.selected_moves] == ["c.pdf"]
+    assert panel.accept_button.text() == "Aceptar 1 cambio"
+
+
+def test_accept_disabled_when_nothing_selected(app, make_files):
+    root = make_files("a.pdf")
+    plan = ExtensionStrategy().plan(root, scan(root).files)
+    panel = ReviewPanel()
+    panel.set_plan(plan)
+    find_group(panel.tree, "Documentos").setCheckState(0, Qt.Unchecked)
+    assert not panel.accept_button.isEnabled()
+
+
+def test_format_helpers():
+    assert human_size(500) == "500 B"
+    assert human_size(2048) == "2,0 KB"
+    assert plural(1, "cambio") == "1 cambio"
+    assert plural(3, "carpeta") == "3 carpetas"
