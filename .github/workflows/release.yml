@@ -1,0 +1,48 @@
+name: Release
+
+# Push a tag like v1.0.0 and GitHub builds Organizador.exe and publishes a release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write  # needed to create the release
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: python -m pip install ".[dev]" "pyinstaller>=6.10"
+
+      - name: Run tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q
+
+      - name: Build Organizador.exe
+        run: pyinstaller packaging/organizador.spec --noconfirm --clean
+
+      - name: Check the .exe starts and has everything
+        shell: pwsh
+        run: |
+          $check = Start-Process -FilePath "dist\Organizador.exe" -ArgumentList "--self-test" -Wait -PassThru
+          if ($check.ExitCode -ne 0) {
+            Get-Content "$env:TEMP\organizador-selftest.log"
+            exit 1
+          }
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" "dist/Organizador.exe" `
+            --title "Organizador ${{ github.ref_name }}" `
+            --generate-notes

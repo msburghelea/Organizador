@@ -9,7 +9,6 @@ venv/
 # Build
 build/
 dist/
-*.spec
 
 # Editor / OS
 .vscode/
