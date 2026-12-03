@@ -37,17 +37,20 @@ def test_name_conflict_with_existing_file_is_renamed(make_files):
     assert move.destination.name == "foto (1).jpg"
 
 
-def test_two_files_with_same_destination_get_unique_names(make_files, tmp_path):
-    root = make_files("a/foto.jpg", "b/foto.jpg")
-    files = scan(root, recursive=True).files
-    plan = ExtensionStrategy().plan(root, files)
-    assert sorted(m.destination.name for m in plan.moves) == ["foto (1).jpg", "foto.jpg"]
+def test_two_files_with_same_destination_get_unique_names(make_files):
+    # Can happen with the AI mode, which may send two "foto.jpg" to one folder.
+    root = make_files("foto.jpg")
+    files = scan(root).files
+    clone = files[0].__class__(path=root / "otra" / "foto.jpg", size=1, modified=files[0].modified)
+    plan = build_plan(root, [Assignment(files[0], "Fotos"), Assignment(clone, "Fotos")], "test")
+    assert [m.destination.name for m in plan.moves] == ["foto.jpg", "foto (1).jpg"]
 
 
-def test_file_already_in_place_is_not_moved(make_files):
+def test_file_already_in_its_folder_is_not_moved(make_files):
     root = make_files("Imágenes/foto.jpg")
-    plan = ExtensionStrategy().plan(root, scan(root, recursive=True).files)
-    assert plan.moves == []
+    info = scan(root / "Imágenes").files[0]
+    plan = build_plan(root, [Assignment(info, "Imágenes")], "test")
+    assert plan.moves == [] and plan.unchanged == [info.path]
 
 
 def test_invalid_folders_from_a_strategy_are_ignored(make_files):

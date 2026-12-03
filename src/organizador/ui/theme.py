@@ -124,6 +124,13 @@ QScrollBar::handle:vertical {{ background: #30363d; border-radius: 5px; min-heig
 QScrollBar::handle:vertical:hover {{ background: #484f58; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 QScrollBar:horizontal {{ height: 0; }}
+QMenu {{
+    background: {COLORS["panel_alt"]}; border: 1px solid {COLORS["border"]};
+    border-radius: 8px; padding: 4px;
+}}
+QMenu::item {{ padding: 6px 24px 6px 12px; border-radius: 4px; background: transparent; }}
+QMenu::item:selected {{ background: {COLORS["blue_btn"]}; color: white; }}
+QMenu::separator {{ height: 1px; background: {COLORS["border"]}; margin: 4px 6px; }}
 QToolTip {{ background: {COLORS["panel_alt"]}; color: {COLORS["text"]}; border: 1px solid {COLORS["border"]}; padding: 4px; }}
 QMessageBox, QDialog {{ background: {COLORS["panel"]}; }}
 QStatusBar {{ background: {COLORS["panel"]}; color: {COLORS["muted"]}; border-top: 1px solid {COLORS["border"]}; }}

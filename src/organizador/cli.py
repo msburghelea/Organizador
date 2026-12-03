@@ -17,6 +17,7 @@ from .core.history import last_undoable
 from .core.models import Plan
 from .core.paths import special_folder
 from .core.scanner import scan
+from .core.settings import load_settings
 from .strategies.by_extension import ExtensionStrategy, load_rules
 
 _SHORTCUTS = {"escritorio": "desktop", "descargas": "downloads", "documentos": "documents"}
@@ -50,7 +51,7 @@ def print_plan(plan: Plan, c: _Color) -> None:
         print(c.bold(f"  {folder.as_posix()}/  ") + c.green(f"+{len(moves)}"))
         for move in moves:
             renamed = move.destination.name != move.source.name
-            line = f"    + {move.destination.name}"
+            line = f"    + {move.destination.name}{'/' if move.is_dir else ''}"
             if renamed:
                 line += c.dim(f"   (renombrado, ya existía {move.source.name})")
             print(c.green(line) if not renamed else line)
@@ -66,8 +67,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--deshacer", action="store_true", help="deshace la última organización")
     parser.add_argument("--reglas", type=Path, help="archivo JSON con reglas propias")
     parser.add_argument("--dejar-otros", action="store_true", help="no mover archivos sin categoría")
-    parser.add_argument("--subcarpetas", action="store_true", help="incluir archivos de subcarpetas")
     parser.add_argument("--accesos", action="store_true", help="ordenar también los accesos directos (juegos y apps)")
+    parser.add_argument("--carpetas", action="store_true", help="mover carpetas enteras según su contenido")
     args = parser.parse_args(argv)
 
     if os.name == "nt":
@@ -89,9 +90,11 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("indica una carpeta (o usa --deshacer)")
 
     root = _resolve_folder(args.carpeta)
-    scanned = scan(root, recursive=args.subcarpetas, include_shortcuts=args.accesos)
-    strategy = ExtensionStrategy(load_rules(args.reglas), move_unknown=not args.dejar_otros)
-    plan = strategy.plan(root, scanned.files)
+    scanned = scan(root, include_shortcuts=args.accesos)
+    strategy = ExtensionStrategy(
+        load_rules(args.reglas), move_unknown=not args.dejar_otros, folder_names=load_settings().folder_names
+    )
+    plan = strategy.plan(root, scanned.files + (scanned.folders if args.carpetas else []))
 
     if not plan.moves:
         print("Todo está en orden, no hay nada que mover.")

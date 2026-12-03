@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .models import FileInfo, Move, Plan
-from .validation import relative_folder_problem
+from .validation import is_within, relative_folder_problem
 
 
 @dataclass(frozen=True)
@@ -26,12 +26,18 @@ def _key(path: Path) -> str:
     return os.path.normcase(str(path))
 
 
-def unique_destination(destination: Path, taken: set[str]) -> Path:
-    """Return ``destination`` or ``name (1).ext``, ``name (2).ext``... if it is taken."""
+def unique_destination(destination: Path, taken: set[str], *, is_dir: bool = False) -> Path:
+    """Return ``destination`` or ``name (1).ext``, ``name (2).ext``... if it is taken.
+
+    Folders get the number at the end (``v1.2 (1)``), as they have no extension.
+    """
     candidate = destination
     counter = 1
     while _key(candidate) in taken or candidate.exists():
-        candidate = destination.with_name(f"{destination.stem} ({counter}){destination.suffix}")
+        if is_dir:
+            candidate = destination.with_name(f"{destination.name} ({counter})")
+        else:
+            candidate = destination.with_name(f"{destination.stem} ({counter}){destination.suffix}")
         counter += 1
     return candidate
 
@@ -45,6 +51,7 @@ def build_plan(root: Path, assignments: list[Assignment], strategy: str) -> Plan
         source = assignment.file.path
         if assignment.folder is None:
             plan.unchanged.append(source)
+            plan.unchanged_reasons[source] = assignment.reason
             continue
 
         folder = assignment.folder.replace("\\", "/").strip("/")
@@ -56,9 +63,66 @@ def build_plan(root: Path, assignments: list[Assignment], strategy: str) -> Plan
         if _key(target_dir) == _key(source.parent):
             plan.unchanged.append(source)  # already in the right place
             continue
+        if assignment.file.is_dir and is_within(target_dir, source):
+            plan.unchanged.append(source)  # a folder cannot go inside itself
+            continue
 
-        destination = unique_destination(target_dir / source.name, taken)
+        destination = unique_destination(target_dir / source.name, taken, is_dir=assignment.file.is_dir)
         taken.add(_key(destination))
-        plan.moves.append(Move(source=source, destination=destination, reason=assignment.reason))
+        plan.moves.append(
+            Move(source=source, destination=destination, reason=assignment.reason, is_dir=assignment.file.is_dir)
+        )
 
     return plan
+
+
+# ------------------------------------------------- edits from the review UI
+def _target_dir(root: Path, folder: str) -> Path:
+    return root.joinpath(*folder.replace("\\", "/").strip("/").split("/"))
+
+
+def change_folder(plan: Plan, move: Move, folder: str) -> str | None:
+    """Send ``move`` to another folder (relative to the root).
+
+    Returns a problem description, or None if the change was made.
+    """
+    folder = folder.strip().replace("\\", "/").strip("/")
+    problem = relative_folder_problem(folder)
+    if problem:
+        return problem
+    target_dir = _target_dir(plan.root, folder)
+    if move.is_dir and is_within(target_dir, move.source):
+        return "no se puede meter una carpeta dentro de sí misma"
+    if _key(target_dir) == _key(move.source.parent):
+        return "el elemento ya está en esa carpeta"
+
+    taken = {_key(m.destination) for m in plan.moves if m is not move}
+    move.destination = unique_destination(target_dir / move.source.name, taken, is_dir=move.is_dir)
+    move.selected = True
+    return None
+
+
+def add_move(plan: Plan, source: Path, folder: str, reason: str = "elegido por ti") -> str | None:
+    """Move an item the plan had left alone (the user chose a folder for it)."""
+    move = Move(source=source, destination=source, reason=reason, is_dir=source.is_dir())
+    plan.moves.append(move)
+    problem = change_folder(plan, move, folder)
+    if problem:
+        plan.moves.remove(move)
+        return problem
+    plan.unchanged.remove(source)
+    plan.unchanged_reasons.pop(source, None)
+    return None
+
+
+def rename_folder(plan: Plan, old: Path, new: str) -> str | None:
+    """Rename a destination folder (``old`` is relative to the root): all its moves follow."""
+    problem = relative_folder_problem(new.strip().replace("\\", "/").strip("/"))
+    if problem:
+        return problem
+    moves = [m for m in plan.moves if m.folder.relative_to(plan.root) == old]
+    for move in moves:
+        problem = change_folder(plan, move, new)
+        if problem:
+            return problem
+    return None

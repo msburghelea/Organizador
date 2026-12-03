@@ -15,11 +15,12 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class FileInfo:
-    """A file found by the scanner."""
+    """A file (or a whole folder, moved as one unit) found by the scanner."""
 
     path: Path
     size: int
     modified: datetime
+    is_dir: bool = False
 
     @property
     def name(self) -> str:
@@ -27,18 +28,19 @@ class FileInfo:
 
     @property
     def extension(self) -> str:
-        """Lower-case extension without the dot ('' if the file has none)."""
-        return self.path.suffix.lower().lstrip(".")
+        """Lower-case extension without the dot ('' for folders and files without one)."""
+        return "" if self.is_dir else self.path.suffix.lower().lstrip(".")
 
 
 @dataclass
 class Move:
-    """One proposed change: move ``source`` to ``destination``."""
+    """One proposed change: move ``source`` (a file or a whole folder) to ``destination``."""
 
     source: Path
     destination: Path
     reason: str = ""
     selected: bool = True  # the user can untick a change in the review screen
+    is_dir: bool = False
 
     @property
     def folder(self) -> Path:
@@ -52,7 +54,8 @@ class Plan:
     root: Path
     strategy: str
     moves: list[Move] = field(default_factory=list)
-    unchanged: list[Path] = field(default_factory=list)  # files left where they are
+    unchanged: list[Path] = field(default_factory=list)  # items left where they are
+    unchanged_reasons: dict[Path, str] = field(default_factory=dict)
 
     @property
     def selected_moves(self) -> list[Move]:

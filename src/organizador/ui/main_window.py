@@ -29,6 +29,7 @@ from ..core.history import last_undoable
 from ..core.models import Plan
 from ..core.paths import public_desktop_items, special_folder
 from ..core.scanner import ScanResult, scan
+from ..core.settings import load_settings, save_settings
 from ..strategies.by_extension import ExtensionStrategy
 from .format import plural
 from .review import ReviewPanel
@@ -155,6 +156,7 @@ class MainWindow(QMainWindow):
         self.root: Path | None = None
         self.plan: Plan | None = None
         self.tasks = TaskRunner()
+        self.settings = load_settings()
         self._public_items: list[Path] = []
 
         central = QWidget()
@@ -168,6 +170,7 @@ class MainWindow(QMainWindow):
         self.review = ReviewPanel()
         self.review.accepted.connect(self.apply_current_plan)
         self.review.discarded.connect(self.discard_plan)
+        self.review.remember_name.connect(self.remember_folder_name)
         self.stack.addWidget(self.message_page)
         self.stack.addWidget(self.review)
         layout.addWidget(self.stack, 1)
@@ -232,12 +235,17 @@ class MainWindow(QMainWindow):
         self.shortcuts_check = QCheckBox("Ordenar accesos directos (juegos y apps)")
         self.shortcuts_check.setChecked(True)
         self.shortcuts_check.setToolTip("Los separa en «Juegos», «Aplicaciones» y «Enlaces web» según a dónde apuntan")
-        self.subfolders_check = QCheckBox("Incluir archivos de subcarpetas")
         self.others_check = QCheckBox("Mover lo desconocido a «Otros»")
         self.others_check.setToolTip("Los archivos con una extensión sin categoría van a la carpeta «Otros»")
         self.others_check.setChecked(True)
         layout.addWidget(self.shortcuts_check)
-        layout.addWidget(self.subfolders_check)
+        self.folders_check = QCheckBox("Ordenar carpetas según su contenido")
+        self.folders_check.setChecked(True)
+        self.folders_check.setToolTip(
+            "Mira dentro de cada carpeta para proponer a dónde va, pero la mueve entera:\n"
+            "nunca separa lo que hay dentro (una web sigue con sus imágenes)."
+        )
+        layout.addWidget(self.folders_check)
         layout.addWidget(self.others_check)
 
         layout.addStretch()
@@ -286,14 +294,22 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Organizador", f"La carpeta no existe:\n{self.root}")
             return
         root = self.root
-        recursive = self.subfolders_check.isChecked()
         shortcuts = self.shortcuts_check.isChecked()
-        strategy = ExtensionStrategy(move_unknown=self.others_check.isChecked())
+        with_folders = self.folders_check.isChecked()
+        strategy = ExtensionStrategy(
+            move_unknown=self.others_check.isChecked(), folder_names=self.settings.folder_names
+        )
         self._public_items = public_desktop_items() if self._is_desktop(root) else []
 
         def work() -> tuple[Plan, ScanResult]:
-            scanned = scan(root, recursive=recursive, include_shortcuts=shortcuts)
-            return strategy.plan(root, scanned.files), scanned
+            scanned = scan(root, include_shortcuts=shortcuts)
+            if with_folders:
+                return strategy.plan(root, scanned.files + scanned.folders), scanned
+            plan = strategy.plan(root, scanned.files)
+            for folder in scanned.folders:  # listed in the review as "left alone"
+                plan.unchanged.append(folder.path)
+                plan.unchanged_reasons[folder.path] = "carpeta (opción desactivada)"
+            return plan, scanned
 
         self._set_busy(True, "Analizando…")
         self.tasks.run(work, self._show_plan, self._show_error)
@@ -342,6 +358,15 @@ class MainWindow(QMainWindow):
         self.refresh_undo_button()
         self.statusBar().showMessage("Cambios aplicados. Puedes deshacerlos cuando quieras.")
 
+    def remember_folder_name(self, old: str, new: str) -> None:
+        self.settings.remember_rename(old, new)
+        try:
+            save_settings(self.settings)
+        except OSError as exc:
+            QMessageBox.warning(self, "Organizador", f"No se ha podido guardar el ajuste:\n{exc}")
+            return
+        self.statusBar().showMessage(f"A partir de ahora «{old}» se llamará «{new}»")
+
     def discard_plan(self) -> None:
         self.plan = None
         self.show_welcome()
@@ -383,20 +408,12 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _scan_notice(scanned: ScanResult) -> str:
-        parts = []
-        if scanned.protected_dirs:
-            names = ", ".join(p.name for p in scanned.protected_dirs[:4])
-            names += "…" if len(scanned.protected_dirs) > 4 else ""
-            parts.append(
-                f"{plural(len(scanned.protected_dirs), 'carpeta es un proyecto', 'carpetas son proyectos')} "
-                f"de código ({names}). Su contenido no se toca para no romperlos."
-            )
-        if scanned.truncated:
-            parts.append(
-                "La carpeta es muy grande: se ha llegado al límite de seguridad y solo se muestra una parte. "
-                "Prueba sin «Incluir archivos de subcarpetas» o elige una carpeta más concreta."
-            )
-        return "\n".join(parts)
+        if not scanned.truncated:
+            return ""
+        return (
+            f"La carpeta tiene muchísimos archivos: solo se muestran los primeros {len(scanned.files)}. "
+            "Cuando apliques estos cambios, vuelve a analizar para ver el resto."
+        )
 
     def _public_desktop_notice(self) -> str:
         items = self._public_items

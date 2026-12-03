@@ -4,24 +4,27 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "organizador"
-version = "0.1.0"
+version = "0.2.0"
 description = "Organiza tus carpetas por tipo de archivo o con IA, revisando cada cambio antes de aplicarlo."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-dependencies = []
+dependencies = ["PySide6-Essentials>=6.6"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 
 [project.scripts]
-organizador = "organizador.cli:main"
+organizador-cli = "organizador.cli:main"
+
+[project.gui-scripts]
+organizador = "organizador.ui.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"organizador.data" = ["*.json"]
+"organizador.data" = ["*.json", "*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

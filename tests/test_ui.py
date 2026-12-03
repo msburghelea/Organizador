@@ -59,3 +59,20 @@ def test_format_helpers():
     assert human_size(2048) == "2,0 KB"
     assert plural(1, "cambio") == "1 cambio"
     assert plural(3, "carpeta") == "3 carpetas"
+
+
+def test_user_can_change_destinations(app, make_files):
+    root = make_files("a.jpg", "b.pdf", "web/index.html", "mezcla/a.mp3", "mezcla/b.zip")
+    scanned = scan(root)
+    plan = ExtensionStrategy().plan(root, scanned.files + scanned.folders)
+    panel = ReviewPanel()
+    panel.set_plan(plan)
+
+    pdf = next(m for m in plan.moves if m.source.name == "b.pdf")
+    panel._move_to(pdf, "Clase/Redes")  # "Mover a > Nueva carpeta…"
+    assert pdf.destination.parent == root / "Clase" / "Redes" and pdf.reason == "elegido por ti"
+    find_group(panel.tree, "Clase/Redes")  # the tree was rebuilt with the new group
+
+    panel._add(root / "mezcla", "Varios")  # an item the plan had left alone
+    assert root / "mezcla" not in plan.unchanged
+    assert find_group(panel.tree, "Varios").child(0).text(0) == "+ mezcla/"

@@ -1,6 +1,7 @@
 """Apply a reviewed Plan to disk, and undo it later.
 
-Rules: never delete, never overwrite, re-check everything right before moving
+Folders are moved whole (a single rename on the same drive). Rules: never
+delete, never overwrite, re-check everything right before moving
 (the disk may have changed since the plan was made) and keep going if a single
 file fails (e.g. it is open in another program).
 """
@@ -63,7 +64,7 @@ def apply_plan(plan: Plan, history_dir: Path | None = None) -> ExecutionResult:
         try:
             _make_dirs(move.destination.parent, journal.created_dirs)
             # A file with the same name may have appeared since the plan was made.
-            destination = unique_destination(move.destination, set())
+            destination = unique_destination(move.destination, set(), is_dir=move.is_dir)
             shutil.move(str(move.source), str(destination))
         except OSError as exc:
             result.failed.append((move, _describe_error(exc)))

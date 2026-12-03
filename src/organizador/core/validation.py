@@ -70,7 +70,12 @@ def move_problem(move: Move, root: Path) -> str | None:
         return "el destino está fuera de la carpeta elegida"
     if move.source.is_symlink():
         return "el origen es un enlace simbólico"
-    if not move.source.is_file():
+    if move.is_dir:
+        if not move.source.is_dir():
+            return "la carpeta de origen ya no existe"
+        if is_within(move.destination, move.source):
+            return "no se puede meter una carpeta dentro de sí misma"
+    elif not move.source.is_file():
         return "el archivo de origen ya no existe"
     relative = move.destination.parent.resolve().relative_to(root.resolve())
     if str(relative) != ".":
