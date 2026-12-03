@@ -37,7 +37,7 @@ QFrame#Sidebar {{
     background: {COLORS["panel"]};
     border-right: 1px solid {COLORS["border"]};
 }}
-QFrame#Sidebar QLabel, QWidget#AIPanel, QDialog QLabel {{ background: transparent; }}
+QFrame#Sidebar QLabel, QDialog QLabel {{ background: transparent; }}
 QScrollArea#SidebarScroll, QWidget#SidebarContent {{ background: transparent; border: none; }}
 QComboBox {{
     background: {COLORS["bg"]}; border: 1px solid {COLORS["border"]};
@@ -88,15 +88,16 @@ QPushButton#Primary:disabled {{ background: #172a45; color: #6e7681; border-colo
 QPushButton#Danger {{ color: {COLORS["red"]}; }}
 QPushButton#Danger:hover {{ background: #da3633; color: white; border-color: #da3633; }}
 
-QFrame#ModeCard {{
-    background: {COLORS["bg"]};
+QFrame#Composer {{
+    background: {COLORS["panel"]};
     border: 1px solid {COLORS["border"]};
-    border-radius: 8px;
+    border-radius: 10px;
 }}
-QFrame#ModeCard[selected="true"] {{ border: 1px solid {COLORS["blue"]}; background: {COLORS["selection"]}; }}
-QFrame#ModeCard[enabled="false"] QLabel {{ color: #484f58; }}
-QFrame#ModeCard QLabel, QFrame#ModeCard QRadioButton {{ background: transparent; }}
-
+QFrame#Composer QLabel {{ background: transparent; }}
+QPlainTextEdit#ComposerText {{ background: {COLORS["bg"]}; font-size: 10.5pt; }}
+QPushButton#LinkButton {{ background: transparent; border: none; padding: 4px 6px; }}
+QPushButton#LinkButton:hover {{ text-decoration: underline; background: transparent; }}
+QLabel#Summary {{ background: transparent; color: {COLORS["text"]}; }}
 QFrame#Card {{
     background: {COLORS["bg"]};
     border: 1px solid {COLORS["border"]};

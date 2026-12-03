@@ -76,3 +76,25 @@ def test_user_can_change_destinations(app, make_files):
     panel._add(root / "mezcla", "Varios")  # an item the plan had left alone
     assert root / "mezcla" not in plan.unchanged
     assert find_group(panel.tree, "Varios").child(0).text(0) == "+ mezcla/"
+
+
+def test_overview_lists_the_folder_and_sends_instructions(app, make_files):
+    from organizador.ui.overview import FolderOverview, read_overview
+
+    root = make_files("apuntes.pdf", "foto.jpg", "web/index.html")
+    (root / "Juego.url").write_text("[InternetShortcut]\nURL=steam://rungameid/1\n", encoding="utf-8")
+    overview = read_overview(root, ExtensionStrategy(), ["aviso de prueba"])
+    kinds = {e.path.name: e.category for e in overview.entries}
+    assert kinds == {"apuntes.pdf": "Documentos", "foto.jpg": "Imágenes", "Juego.url": "Juegos", "web": "Carpeta"}
+
+    panel = FolderOverview()
+    panel.set_overview(overview)
+    assert panel.table.topLevelItemCount() == 4
+    assert panel.table.topLevelItem(0).text(0) == "web/"  # folders first
+    assert "3 archivos" in panel.summary.text() and "aviso de prueba" in panel.notice.text()
+
+    sent = []
+    panel.ai_requested.connect(sent.append)
+    panel.instructions.setPlainText("  por asignatura  ")
+    panel.ai_button.click()
+    assert sent == ["por asignatura"]

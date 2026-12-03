@@ -49,8 +49,8 @@ organizador
 
 Para el modo IA necesitas una clave gratuita de [Google AI Studio](https://aistudio.google.com/apikey); pégala en **Configurar IA**.
 
-1. Elige una carpeta: Escritorio, Descargas, Documentos u otra cualquiera.
-2. Elige el modo y pulsa **Analizar carpeta**.
+1. Elige una carpeta: Escritorio, Descargas, Documentos u otra cualquiera. Verás al momento lo que contiene.
+2. Escribe cómo quieres ordenarla y pulsa **Ordenar con Gemini**, o pulsa **Ordenar por tipo** para usar las reglas automáticas (sin IA).
 3. Revisa los cambios propuestos. Puedes desmarcar lo que no quieras, mandar cualquier elemento a otra carpeta (clic derecho) o renombrar una carpeta de destino (doble clic), y recordar ese nombre para la próxima vez.
 4. Pulsa **Aceptar cambios**. Si no te convence, **Deshacer** lo devuelve todo a su sitio.
 
@@ -97,7 +97,8 @@ src/organizador/
 │   ├── gemini.py        Gemini (google-genai) y errores traducidos
 │   └── secrets.py       clave en el Administrador de credenciales
 ├── ui/              # interfaz gráfica (PySide6)
-│   ├── main_window.py  barra lateral y pantallas
+│   ├── main_window.py  ventana y flujo entre pantallas
+│   ├── overview.py     contenido de la carpeta e instrucciones
 │   ├── review.py       revisión de cambios estilo pull request
 │   ├── ai_dialog.py    ajustes de Gemini
 │   ├── workers.py      tareas en segundo plano
