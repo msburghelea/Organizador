@@ -8,11 +8,14 @@ explained in plain words (per-minute limits are retried automatically).
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from typing import Any
 
 from .base import AIError
+
+log = logging.getLogger(__name__)
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"  # the most generous free-tier quota
 SUGGESTED_MODELS = [
@@ -23,7 +26,7 @@ API_KEY_URL = "https://aistudio.google.com/apikey"
 RATE_LIMITS_URL = "https://aistudio.google.com/rate-limit"
 
 _TIMEOUT_MS = 90_000
-_MAX_RATE_RETRIES = 2
+_MAX_RETRIES = 2
 
 
 class GeminiProvider:
@@ -70,24 +73,33 @@ class GeminiProvider:
             raise AIError("Gemini ha devuelto una respuesta que no se puede leer. Prueba otra vez.") from exc
 
     def _call(self, request):
-        """Run ``request``, waiting and retrying on per-minute limits."""
-        for attempt in range(_MAX_RATE_RETRIES + 1):
+        """Run ``request``, retrying per-minute limits and temporary server errors."""
+        for attempt in range(_MAX_RETRIES + 1):
             try:
                 return request()
             except Exception as exc:  # noqa: BLE001 - translated below
+                log.warning("Gemini (%s), intento %d: %r", self.model, attempt + 1, exc)
                 error = translate_error(exc, self.model)
                 wait = getattr(error, "retry_after", None)
-                if wait is None or attempt == _MAX_RATE_RETRIES:
+                if wait is None or attempt == _MAX_RETRIES:
                     raise error from exc
-                time.sleep(wait)
+                time.sleep(wait * (attempt + 1))
         raise AssertionError("unreachable")
 
 
 # ------------------------------------------------------------------- errors
 class RateLimited(AIError):
+    """A temporary error worth retrying after ``retry_after`` seconds."""
+
     def __init__(self, message: str, retry_after: float | None) -> None:
         super().__init__(message)
         self.retry_after = retry_after
+
+
+def _short(exc: Exception) -> str:
+    """Google's own message, trimmed: shown to the user to help diagnose."""
+    message = str(getattr(exc, "message", "") or exc).strip().splitlines()[0]
+    return message[:160]
 
 
 def _retry_delay(details: Any) -> float | None:
@@ -127,6 +139,10 @@ def translate_error(exc: Exception, model: str) -> AIError:
             )
         delay = _retry_delay(text) or 20.0
         return RateLimited("Demasiadas peticiones seguidas a Gemini. Espera un minuto y vuelve a probar.", delay)
-    if code >= 500:
-        return AIError("Gemini tiene problemas ahora mismo. Prueba otra vez en unos minutos.")
+    if code >= 500:  # usually 503 "model overloaded": temporary, so it is retried
+        return RateLimited(
+            f"Gemini no ha podido responder (error {code}: {_short(exc)}). "
+            "Suele ser temporal: prueba otra vez en unos minutos o cambia de modelo en «Configurar IA».",
+            4.0,
+        )
     return AIError(f"Gemini ha rechazado la petición ({code}): {getattr(exc, 'message', exc)}")

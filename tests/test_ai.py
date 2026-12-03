@@ -137,7 +137,7 @@ class FakeAPIError(Exception):
     (FakeAPIError(404, "models/x is not found"), "no existe"),
     (FakeAPIError(429, "Quota exceeded", "quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier"), "de hoy"),
     (FakeAPIError(429, "Quota exceeded", "limit: 0, model: gemini-4"), "plan gratuito"),
-    (FakeAPIError(503, "overloaded"), "problemas"),
+    (FakeAPIError(503, "The model is overloaded. Please try again later."), "error 503: The model is overloaded"),
     (ConnectionError("connection refused"), "conexión"),
 ])
 def test_errors_are_explained(error, expected):
@@ -209,3 +209,27 @@ def test_gemini_is_told_to_do_only_what_was_asked(make_files):
 
     assert "Haz SOLO lo que piden" in SYSTEM_PROMPT
     assert "ordena las imágenes por año" in provider.prompts[0]
+
+
+def test_server_errors_are_retried_then_explained(monkeypatch):
+    monkeypatch.setattr("organizador.ai.gemini.time.sleep", lambda _s: None)
+    calls = []
+
+    class Models:
+        def generate_content(self, **_kwargs):
+            calls.append(1)
+            if len(calls) < 3:
+                raise FakeAPIError(503, "The model is overloaded.")
+            return type("R", (), {"text": '{"asignaciones": []}'})()
+
+    class Client:
+        models = Models()
+
+    provider = GeminiProvider("key", "m", client=Client())
+    assert provider.complete_json("s", "p", {"type": "object"}) == {"asignaciones": []}
+    assert len(calls) == 3  # two 503s, then it worked
+
+    calls.clear()
+    Models.generate_content = lambda self, **_k: (_ for _ in ()).throw(FakeAPIError(500, "Internal error"))
+    with pytest.raises(AIError, match="error 500: Internal error"):
+        provider.complete_json("s", "p", {"type": "object"})

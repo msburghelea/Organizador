@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import traceback
+import logging
 from typing import Any, Callable
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
@@ -24,7 +24,7 @@ class Worker(QRunnable):
         try:
             result = self.fn()
         except Exception as exc:  # shown to the user instead of crashing the app
-            traceback.print_exc()
+            logging.getLogger(__name__).exception("Error en una tarea en segundo plano")
             self.signals.failed.emit(str(exc) or exc.__class__.__name__)
         else:
             self.signals.finished.emit(result)
