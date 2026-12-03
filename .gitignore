@@ -19,3 +19,6 @@ desktop.ini
 
 # Secrets (the API key goes in the Windows credential store, never in files)
 .env
+
+# Demo folder created by scripts/crear_demo.py
+demo/

@@ -66,6 +66,14 @@ organizador-cli escritorio --accesos --carpetas --ia "juegos por plataforma"   #
 
 Con `--reglas mis_reglas.json` puedes usar tus propias categorías ([ejemplo](src/organizador/data/default_rules.json)).
 
+### Carpeta de prueba
+
+```bash
+python scripts/crear_demo.py      # crea demo/Escritorio de prueba con ~60 archivos desordenados
+```
+
+Apuntes de varias asignaturas, CV, facturas, fotos, capturas, código, una web, un proyecto y accesos directos a juegos: ideal para comparar el modo automático con el de IA.
+
 ## Estructura
 
 ```

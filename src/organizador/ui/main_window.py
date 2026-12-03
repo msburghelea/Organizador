@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QRadioButton,
+    QScrollArea,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -165,7 +166,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("Organizador")
         self.resize(1180, 720)
-        self.setMinimumSize(900, 680)
+        self.setMinimumSize(900, 560)
 
         self.root: Path | None = None
         self.plan: Plan | None = None
@@ -197,12 +198,28 @@ class MainWindow(QMainWindow):
 
     # --------------------------------------------------------------- sidebar
     def _build_sidebar(self) -> QFrame:
+        # The options scroll when the window is short (laptops with display
+        # scaling); the action buttons below them always stay visible.
         sidebar = QFrame()
         sidebar.setObjectName("Sidebar")
         sidebar.setFixedWidth(320)
-        layout = QVBoxLayout(sidebar)
-        layout.setContentsMargins(20, 22, 20, 20)
+        outer = QVBoxLayout(sidebar)
+        outer.setContentsMargins(0, 0, 0, 16)
+        outer.setSpacing(8)
+
+        content = QWidget()
+        content.setObjectName("SidebarContent")
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(20, 22, 14, 8)
         layout.setSpacing(8)
+        scroll = QScrollArea()
+        scroll.setObjectName("SidebarScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setWidget(content)
+        outer.addWidget(scroll, 1)
+        self._sidebar_scroll = scroll
 
         title = QLabel("Organizador")
         title.setObjectName("Title")
@@ -264,14 +281,18 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.others_check)
 
         layout.addStretch()
+        actions = QVBoxLayout()
+        actions.setContentsMargins(20, 0, 20, 0)
+        actions.setSpacing(8)
         self.analyze_button = QPushButton("Analizar carpeta")
         self.analyze_button.setObjectName("Primary")
         self.analyze_button.setMinimumHeight(36)
         self.analyze_button.clicked.connect(self.analyze)
-        layout.addWidget(self.analyze_button)
+        actions.addWidget(self.analyze_button)
         self.undo_button = QPushButton("Deshacer última organización")
         self.undo_button.clicked.connect(self.undo_last)
-        layout.addWidget(self.undo_button)
+        actions.addWidget(self.undo_button)
+        outer.addLayout(actions)
         return sidebar
 
     def _build_ai_panel(self) -> QWidget:
@@ -283,6 +304,7 @@ class MainWindow(QMainWindow):
         self.ai_text = QPlainTextEdit()
         self.ai_text.setPlaceholderText("Ej.: Separa lo de clase por asignatura y los juegos por plataforma")
         self.ai_text.setFixedHeight(78)
+        self.ai_text.setTabChangesFocus(True)
         if self.settings.recent_instructions:
             self.ai_text.setPlainText(self.settings.recent_instructions[0])
         panel.addWidget(self.ai_text)
@@ -323,6 +345,8 @@ class MainWindow(QMainWindow):
         self.analyze_button.setText("Analizar con Gemini" if ai else "Analizar carpeta")
         if ai:
             self.ai_text.setFocus()
+            # Wait until the panel is laid out, then scroll so it is fully visible.
+            QTimer.singleShot(0, lambda: self._sidebar_scroll.ensureWidgetVisible(self.ai_status))
 
     def _refresh_ai_status(self) -> None:
         if get_api_key():

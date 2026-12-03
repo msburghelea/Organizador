@@ -38,6 +38,7 @@ QFrame#Sidebar {{
     border-right: 1px solid {COLORS["border"]};
 }}
 QFrame#Sidebar QLabel, QWidget#AIPanel, QDialog QLabel {{ background: transparent; }}
+QScrollArea#SidebarScroll, QWidget#SidebarContent {{ background: transparent; border: none; }}
 QComboBox {{
     background: {COLORS["bg"]}; border: 1px solid {COLORS["border"]};
     border-radius: 6px; padding: 6px 8px;
