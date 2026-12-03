@@ -52,6 +52,10 @@ QLabel#Path {{
 QLabel#Badge {{
     color: {COLORS["green"]}; font-family: {MONO_FONT}; font-weight: 600; background: transparent;
 }}
+QLabel#Notice {{
+    color: {COLORS["text"]}; background: #2a2111; border: 1px solid #5c4813;
+    border-radius: 6px; padding: 8px 12px;
+}}
 QLabel#BigIcon {{ font-size: 40pt; background: transparent; }}
 
 QPushButton {{

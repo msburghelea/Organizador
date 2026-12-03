@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 from ..core.executor import ExecutionResult, apply_plan, undo
 from ..core.history import last_undoable
 from ..core.models import Plan
-from ..core.paths import special_folder
+from ..core.paths import public_desktop_items, special_folder
 from ..core.scanner import scan
 from ..strategies.by_extension import ExtensionStrategy
 from .format import plural
@@ -155,6 +155,7 @@ class MainWindow(QMainWindow):
         self.root: Path | None = None
         self.plan: Plan | None = None
         self.tasks = TaskRunner()
+        self._public_items: list[Path] = []
 
         central = QWidget()
         layout = QHBoxLayout(central)
@@ -228,10 +229,14 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.ai_card)
 
         layout.addWidget(self._section("Opciones"))
+        self.shortcuts_check = QCheckBox("Ordenar accesos directos (juegos y apps)")
+        self.shortcuts_check.setChecked(True)
+        self.shortcuts_check.setToolTip("Los separa en «Juegos», «Aplicaciones» y «Enlaces web» según a dónde apuntan")
         self.subfolders_check = QCheckBox("Incluir archivos de subcarpetas")
         self.others_check = QCheckBox("Mover lo desconocido a «Otros»")
         self.others_check.setToolTip("Los archivos con una extensión sin categoría van a la carpeta «Otros»")
         self.others_check.setChecked(True)
+        layout.addWidget(self.shortcuts_check)
         layout.addWidget(self.subfolders_check)
         layout.addWidget(self.others_check)
 
@@ -282,10 +287,12 @@ class MainWindow(QMainWindow):
             return
         root = self.root
         recursive = self.subfolders_check.isChecked()
+        shortcuts = self.shortcuts_check.isChecked()
         strategy = ExtensionStrategy(move_unknown=self.others_check.isChecked())
+        self._public_items = public_desktop_items() if self._is_desktop(root) else []
 
         def work() -> Plan:
-            return strategy.plan(root, scan(root, recursive=recursive).files)
+            return strategy.plan(root, scan(root, recursive=recursive, include_shortcuts=shortcuts).files)
 
         self._set_busy(True, "Analizando…")
         self.tasks.run(work, self._show_plan, self._show_error)
@@ -293,12 +300,16 @@ class MainWindow(QMainWindow):
     def _show_plan(self, plan: Plan) -> None:
         self._set_busy(False)
         self.plan = plan
+        notice = self._public_desktop_notice()
         if not plan.moves:
             self.message_page.show_message("✓", "Todo en orden", "No hay nada que mover en esta carpeta.")
+            if notice:
+                self.message_page.text.setText(self.message_page.text.text() + "\n\n" + notice)
             self.stack.setCurrentWidget(self.message_page)
             self.statusBar().showMessage("Nada que organizar")
             return
         self.review.set_plan(plan)
+        self.review.set_notice(notice)
         self.stack.setCurrentWidget(self.review)
         self.statusBar().showMessage(f"Plan listo: {plural(len(plan), 'cambio propuesto', 'cambios propuestos')}")
 
@@ -361,6 +372,24 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("Todo ha vuelto a su sitio")
 
     # --------------------------------------------------------------- helpers
+    @staticmethod
+    def _is_desktop(root: Path) -> bool:
+        try:
+            return root.resolve() == special_folder("desktop").resolve()
+        except OSError:
+            return False
+
+    def _public_desktop_notice(self) -> str:
+        items = self._public_items
+        if not items:
+            return ""
+        names = ", ".join(p.stem for p in items[:4]) + ("…" if len(items) > 4 else "")
+        return (
+            f"{plural(len(items), 'acceso directo está', 'accesos directos están')} en el Escritorio público "
+            f"de Windows ({names}). Windows exige permisos de administrador para moverlos, "
+            "así que se quedan donde están."
+        )
+
     def show_welcome(self) -> None:
         self.message_page.show_message(
             "🗂",

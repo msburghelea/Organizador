@@ -61,6 +61,12 @@ class ReviewPanel(QWidget):
         title_row.addWidget(self.expand_button)
         layout.addLayout(title_row)
 
+        self.notice = QLabel()
+        self.notice.setObjectName("Notice")
+        self.notice.setWordWrap(True)
+        self.notice.hide()
+        layout.addWidget(self.notice)
+
         # Card with header + tree
         card = QFrame()
         card.setObjectName("Card")
@@ -182,6 +188,10 @@ class ReviewPanel(QWidget):
         self.root_label.setText(str(plan.root))
         self._building = False
         self._refresh_counts()
+
+    def set_notice(self, text: str) -> None:
+        self.notice.setText(f"ⓘ  {text}" if text else "")
+        self.notice.setVisible(bool(text))
 
     # ---------------------------------------------------------------- events
     def _on_item_changed(self, item: QTreeWidgetItem, column: int) -> None:

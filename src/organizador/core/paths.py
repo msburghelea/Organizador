@@ -7,6 +7,7 @@ enough: we ask Windows for the real location.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -14,6 +15,7 @@ _FOLDER_IDS = {
     "desktop": "{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}",
     "downloads": "{374DE290-123F-4565-9164-39C4925E467B}",
     "documents": "{FDD39AD0-238F-46AF-ADB4-6C85480369C7}",
+    "public_desktop": "{C4AA340D-F20F-4863-AFEF-F87EF2E6BA25}",
 }
 _FALLBACK_NAMES = {"desktop": "Desktop", "downloads": "Downloads", "documents": "Documents"}
 
@@ -50,7 +52,7 @@ def _windows_known_folder(folder_id: str) -> Path | None:
 
 
 def special_folder(name: str) -> Path:
-    """Return the real path of 'desktop', 'downloads' or 'documents'."""
+    """Return the real path of 'desktop', 'downloads', 'documents' or 'public_desktop'."""
     if name not in _FOLDER_IDS:
         raise ValueError(f"Carpeta desconocida: {name}")
     if sys.platform == "win32":
@@ -60,4 +62,22 @@ def special_folder(name: str) -> Path:
                 return found
         except OSError:
             pass
+    if name == "public_desktop":
+        return Path(os.environ.get("PUBLIC", "C:/Users/Public")) / "Desktop"
     return Path.home() / _FALLBACK_NAMES[name]
+
+
+def public_desktop_items() -> list[Path]:
+    """Shortcuts shown on the desktop that live in the all-users Public Desktop.
+
+    Windows merges this folder into everyone's desktop. Moving files out of it
+    needs administrator rights, so the app reports them instead of moving them.
+    """
+    folder = special_folder("public_desktop")
+    try:
+        return sorted(
+            p for p in folder.iterdir()
+            if p.is_file() and p.name.lower() != "desktop.ini" and not p.name.startswith(".")
+        )
+    except OSError:
+        return []
