@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QFileInfo, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFont
+from PySide6.QtGui import QBrush, QColor, QFont, QIcon
 from PySide6.QtWidgets import (
     QFileIconProvider,
     QFrame,
@@ -40,6 +40,7 @@ class ReviewPanel(QWidget):
         super().__init__(parent)
         self.plan: Plan | None = None
         self._icons = QFileIconProvider()
+        self._icon_cache: dict[str, QIcon] = {}
         self._building = False
 
         layout = QVBoxLayout(self)
@@ -121,6 +122,7 @@ class ReviewPanel(QWidget):
     def set_plan(self, plan: Plan) -> None:
         self.plan = plan
         self._building = True
+        self.tree.setUpdatesEnabled(False)
         self.tree.clear()
 
         bold = QFont(self.tree.font())
@@ -144,7 +146,7 @@ class ReviewPanel(QWidget):
                 item.setData(COL_NAME, MOVE_INDEX, index_of[id(move)])
                 item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable | Qt.ItemIsSelectable)
                 item.setCheckState(COL_NAME, Qt.Checked if move.selected else Qt.Unchecked)
-                item.setIcon(COL_NAME, self._icons.icon(QFileInfo(str(move.source))))
+                item.setIcon(COL_NAME, self._icon_for(move.source))
 
                 if move.destination.name != move.source.name:
                     item.setText(COL_NAME, f"+ {move.source.name}  →  {move.destination.name}")
@@ -173,7 +175,7 @@ class ReviewPanel(QWidget):
             for path in plan.unchanged:
                 child = QTreeWidgetItem(rest)
                 child.setText(COL_NAME, path.name)
-                child.setIcon(COL_NAME, self._icons.icon(QFileInfo(str(path))))
+                child.setIcon(COL_NAME, self._icon_for(path))
                 child.setFlags(Qt.ItemIsEnabled)
                 for col in range(4):
                     child.setForeground(col, muted)
@@ -182,6 +184,7 @@ class ReviewPanel(QWidget):
         if plan.unchanged:
             self.tree.topLevelItem(self.tree.topLevelItemCount() - 1).setExpanded(False)
         self.expand_button.setText("Contraer todo")
+        self.tree.setUpdatesEnabled(True)
 
         folders = len(plan.by_folder())
         self.summary.setText(f"{plural(len(plan), 'cambio')} en {plural(folders, 'carpeta')}")
@@ -190,7 +193,7 @@ class ReviewPanel(QWidget):
         self._refresh_counts()
 
     def set_notice(self, text: str) -> None:
-        self.notice.setText(f"ⓘ  {text}" if text else "")
+        self.notice.setText("\n".join(f"ⓘ  {line}" for line in text.splitlines() if line.strip()))
         self.notice.setVisible(bool(text))
 
     # ---------------------------------------------------------------- events
@@ -236,6 +239,19 @@ class ReviewPanel(QWidget):
         else:
             self.tree.expandAll()
             self.expand_button.setText("Contraer todo")
+
+    # Asking Windows for a file's icon is slow, so icons are cached per
+    # extension. Shortcuts and programs keep their own icon (each one differs).
+    _OWN_ICON = {".lnk", ".url", ".exe", ".ico"}
+
+    def _icon_for(self, path: Path) -> QIcon:
+        suffix = path.suffix.lower()
+        key = str(path) if suffix in self._OWN_ICON else suffix
+        icon = self._icon_cache.get(key)
+        if icon is None:
+            icon = self._icons.icon(QFileInfo(str(path)))
+            self._icon_cache[key] = icon
+        return icon
 
     @staticmethod
     def _size(path: Path) -> str:

@@ -28,7 +28,7 @@ from ..core.executor import ExecutionResult, apply_plan, undo
 from ..core.history import last_undoable
 from ..core.models import Plan
 from ..core.paths import public_desktop_items, special_folder
-from ..core.scanner import scan
+from ..core.scanner import ScanResult, scan
 from ..strategies.by_extension import ExtensionStrategy
 from .format import plural
 from .review import ReviewPanel
@@ -291,16 +291,18 @@ class MainWindow(QMainWindow):
         strategy = ExtensionStrategy(move_unknown=self.others_check.isChecked())
         self._public_items = public_desktop_items() if self._is_desktop(root) else []
 
-        def work() -> Plan:
-            return strategy.plan(root, scan(root, recursive=recursive, include_shortcuts=shortcuts).files)
+        def work() -> tuple[Plan, ScanResult]:
+            scanned = scan(root, recursive=recursive, include_shortcuts=shortcuts)
+            return strategy.plan(root, scanned.files), scanned
 
         self._set_busy(True, "Analizando…")
         self.tasks.run(work, self._show_plan, self._show_error)
 
-    def _show_plan(self, plan: Plan) -> None:
+    def _show_plan(self, outcome: tuple[Plan, ScanResult]) -> None:
+        plan, scanned = outcome
         self._set_busy(False)
         self.plan = plan
-        notice = self._public_desktop_notice()
+        notice = "\n\n".join(filter(None, [self._scan_notice(scanned), self._public_desktop_notice()]))
         if not plan.moves:
             self.message_page.show_message("✓", "Todo en orden", "No hay nada que mover en esta carpeta.")
             if notice:
@@ -378,6 +380,23 @@ class MainWindow(QMainWindow):
             return root.resolve() == special_folder("desktop").resolve()
         except OSError:
             return False
+
+    @staticmethod
+    def _scan_notice(scanned: ScanResult) -> str:
+        parts = []
+        if scanned.protected_dirs:
+            names = ", ".join(p.name for p in scanned.protected_dirs[:4])
+            names += "…" if len(scanned.protected_dirs) > 4 else ""
+            parts.append(
+                f"{plural(len(scanned.protected_dirs), 'carpeta es un proyecto', 'carpetas son proyectos')} "
+                f"de código ({names}). Su contenido no se toca para no romperlos."
+            )
+        if scanned.truncated:
+            parts.append(
+                "La carpeta es muy grande: se ha llegado al límite de seguridad y solo se muestra una parte. "
+                "Prueba sin «Incluir archivos de subcarpetas» o elige una carpeta más concreta."
+            )
+        return "\n".join(parts)
 
     def _public_desktop_notice(self) -> str:
         items = self._public_items
