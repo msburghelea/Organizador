@@ -126,3 +126,11 @@ def test_overview_navigation_and_project_lock(app, make_files):
     panel.set_overview(read_overview(root / "api" / "src", ExtensionStrategy()))
     assert not panel.project_locked and panel.ai_button.isEnabled()
     assert "dentro de «api»" in panel.notice.text()
+
+
+def test_instructions_box_starts_empty(app):
+    from organizador.ui.overview import FolderOverview
+
+    panel = FolderOverview()
+    panel.set_recent(["ordena las imágenes por año"])
+    assert panel.instructions.toPlainText() == ""  # recent ones live in the «Ejemplos» menu

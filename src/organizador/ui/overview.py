@@ -271,9 +271,8 @@ class FolderOverview(QWidget):
         menu.exec(self.examples_button.mapToGlobal(self.examples_button.rect().bottomLeft()))
 
     def set_recent(self, recent: list[str]) -> None:
+        """Recent instructions, offered in the «Ejemplos» menu (the box starts empty)."""
         self._recent = list(recent)
-        if recent and not self.instructions.toPlainText().strip():
-            self.instructions.setPlainText(recent[0])
 
     def set_ai_status(self, connected: bool, model: str) -> None:
         if connected:
