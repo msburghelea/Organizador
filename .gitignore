@@ -21,3 +21,6 @@ desktop.ini
 
 # Demo folder created by scripts/crear_demo.py
 demo/
+
+# LinkedIn material (not part of the project)
+linkedin/
